@@ -32,7 +32,7 @@ If your MySQL root user has a password, create `config/config.local.php`:
 <?php
 return [
     'db' => ['pass' => 'your-password'],
-    'clinic' => ['name' => 'Dental Wellness', 'city' => 'Manila', 'opens' => '09:00', 'closes' => '17:00'],
+    'clinic' => ['name' => 'Dental Wellness', 'city' => 'Cavite', 'opens' => '09:00', 'closes' => '17:00'],
 ];
 ```
 

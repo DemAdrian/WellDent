@@ -14,7 +14,7 @@ return [
     'clinic' => [
         'name'     => 'Dental Wellness',
         'tagline'  => 'Naic Family Dental Clinic',
-        'city'     => 'Manila',
+        'city'     => 'Cavite',
         'phone'    => '',
         'chairs'   => 1,
         'opens'    => '09:00',
