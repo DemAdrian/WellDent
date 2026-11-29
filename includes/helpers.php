@@ -160,13 +160,6 @@ function normalize_ph_phone(string $value): ?string
     return null;
 }
 
-/** True when the number can receive SMS (a PH mobile number). */
-function is_ph_mobile(?string $value): bool
-{
-    $n = normalize_ph_phone((string) $value);
-    return $n !== null && strlen($n) === 11;
-}
-
 function fmt_date(?string $value, string $format = 'M j, Y'): string
 {
     return $value ? date($format, strtotime($value)) : '—';

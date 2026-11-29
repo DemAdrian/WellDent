@@ -2,7 +2,7 @@
 
 Dental Wellness Management System: a clinic web app that runs on one laptop (XAMPP) and is used from that laptop and from staff phones on the same Wi-Fi.
 
-Plain PHP 8.1+ and MySQL/MariaDB. No framework and no Composer. It works offline, and only the optional SMS gateway needs internet.
+Plain PHP 8.1+ and MySQL/MariaDB. No framework and no Composer. It works offline; only sending email needs internet.
 
 ## Modules
 
@@ -13,7 +13,7 @@ Plain PHP 8.1+ and MySQL/MariaDB. No framework and no Composer. It works offline
 | **Patients** | Searchable records, balance-due and status filters, full chart form (personal, emergency, medical, dental, consent) with draft saving and a paperless checklist |
 | **Patient record** | Interactive 32-tooth dental chart (Universal Numbering) with per-tooth history, treatments & billing, payments, appointment history |
 | **Inventory** | Items with minimum levels, stock in/out log, low/critical alerts |
-| **Reminders** | Scheduled automatically at 8:00 AM the day before each appointment by SMS and/or email, plus custom reminders, retries and cancellation |
+| **Reminders** | Scheduled automatically at 8:00 AM the day before each appointment by email, plus custom reminders, retries and cancellation |
 | **Reports** | Appointments, charges, collections, top procedures, payment methods, outstanding balances, inventory usage, activity log (printable) |
 | **Settings** (admin) | Clinic users and roles, phone-access address, one-click database backup |
 
@@ -45,30 +45,29 @@ Anything in `config/config.local.php` overrides `config/config.php`. The local f
 3. If phones can't connect, open Windows Defender Firewall, choose **Allow an app**, and tick **Apache HTTP Server** for Private networks.
 4. Give the laptop a fixed IP (a DHCP reservation in the router) so the address doesn't change.
 
-## SMS and email reminders
+## Email reminders
 
-Until you configure a provider, reminders are written to `storage/outbox.log` (test mode) and nothing is actually sent.
+Until email is set up, reminders are written to `storage/outbox.log` (test mode) and nothing is actually sent. Patients only get reminders if they have an email address on file.
 
-**SMS through [Semaphore](https://semaphore.co)**, a Philippine gateway. Add this to `config/config.local.php`:
+Email is sent over SMTP with [PHPMailer](https://github.com/PHPMailer/PHPMailer), bundled in `includes/lib/PHPMailer/`, so no Composer and no sendmail are needed. PHP's `openssl` extension must be on (it is in XAMPP).
 
-```php
-'sms' => ['driver' => 'semaphore', 'api_key' => 'YOUR_KEY', 'sender_name' => 'DENTWELL'],
-```
-
-**Email through Gmail**:
-1. Create a Gmail App Password (Google Account → Security → 2-Step Verification → App passwords).
-2. In `C:\xampp\sendmail\sendmail.ini`, set:
-   - `smtp_server=smtp.gmail.com`
-   - `smtp_port=587`
-   - `auth_username=you@gmail.com`
-   - `auth_password=<app password>`
-3. In `C:\xampp\php\php.ini`, set `sendmail_path = "\"C:\xampp\sendmail\sendmail.exe\" -t"`.
-4. Restart Apache.
-5. Add this to `config/config.local.php`:
+**Gmail:**
+1. Turn on 2-Step Verification for the clinic's Gmail account, then create an App Password (Google Account → Security → 2-Step Verification → App passwords).
+2. Add this to `config/config.local.php`:
 
    ```php
-   'email' => ['driver' => 'mail', 'from' => 'you@gmail.com', 'from_name' => 'Dental Wellness'],
+   'email' => [
+       'driver'   => 'smtp',
+       'username' => 'clinic@gmail.com',
+       'password' => 'abcd efgh ijkl mnop', // the App Password
+       'from_name' => 'Dental Wellness',
+   ],
    ```
+
+   The defaults are `smtp.gmail.com`, port 587 with STARTTLS. For another provider, also set `host`, `port` and `encryption` (`'tls'` for 587, `'ssl'` for 465). `from` defaults to `username`.
+3. Open **Reminders**, add a custom reminder for a test patient with your own email, and click **Send now**. If it fails, the error shows on the **Failed** tab.
+
+Sending needs internet; everything else works offline.
 
 **Forgot-password emails** use the same email setup. Each user needs a recovery email (My account, or Settings → Clinic users → Email). Reset links point to the address the sign-in page was opened with, but only if it is this computer's own name or IP. If staff reach WellDent+ another way, set `'app_url' => 'http://192.168.1.20/WellDent'` in `config/config.local.php`. With the `log` driver, the links appear in `storage/outbox.log`.
 
@@ -96,7 +95,7 @@ reminders/       index.php
 reports/         index.php (screen, print and PDF download)
 settings/        index.php (admin)
 auth/            login.php, logout.php, account.php (change password), setup.php (first run)
-includes/        bootstrap, db helpers, auth/roles, layout, reminders, dental chart, PDF writer; not web-accessible
+includes/        bootstrap, db helpers, auth/roles, layout, reminders, dental chart, PDF writer, lib/PHPMailer; not web-accessible
 assets/          css/app.css, js/app.js
 config/          config.php (+ your config.local.php)
 database/        schema.sql, demo_data.sql

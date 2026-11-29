@@ -1,6 +1,6 @@
 <?php
 // Default settings. Put machine-specific values and secrets (DB password,
-// SMS API key, Gmail app password) in config/config.local.php, which is
+// Gmail app password) in config/config.local.php, which is
 // git-ignored and overrides anything here.
 return [
     'db' => [
@@ -35,15 +35,15 @@ return [
         'template'  => 'Hi {first_name}, this is {clinic} reminding you of your appointment on {date} at {time}. Please call us if you need to reschedule.',
     ],
 
-    // 'log' writes messages to storage/outbox.log instead of sending them.
-    'sms' => [
-        'driver'      => 'log', // 'log' or 'semaphore'
-        'api_key'     => '',
-        'sender_name' => '',
-    ],
     'email' => [
-        'driver'    => 'log', // 'log' or 'mail' (PHP mail() via XAMPP sendmail)
-        'from'      => '',
-        'from_name' => 'Dental Wellness',
+        // 'log' writes messages to storage/outbox.log instead of sending them; 'smtp' sends them.
+        'driver'     => 'log',
+        'host'       => 'smtp.gmail.com',
+        'port'       => 587,
+        'encryption' => 'tls', // 'tls' (STARTTLS, port 587), 'ssl' (port 465) or '' (none)
+        'username'   => '',    // the full Gmail address
+        'password'   => '',    // a Gmail App Password, not the account password
+        'from'       => '',    // defaults to username
+        'from_name'  => 'Dental Wellness',
     ],
 ];

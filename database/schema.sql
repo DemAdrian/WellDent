@@ -242,8 +242,7 @@ CREATE TABLE IF NOT EXISTS reminders (
     id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     patient_id     INT UNSIGNED NOT NULL,
     appointment_id INT UNSIGNED NULL,
-    channel        ENUM('sms','email') NOT NULL,
-    recipient      VARCHAR(150) NOT NULL,
+    recipient      VARCHAR(150) NOT NULL, -- email address
     message        TEXT NOT NULL,
     send_at        DATETIME NOT NULL,
     status         ENUM('scheduled','sent','failed','cancelled') NOT NULL DEFAULT 'scheduled',

@@ -126,8 +126,8 @@ if (is_post()) {
         if ($patient) {
             $sets = implode(', ', array_map(fn($k) => "$k = ?", array_keys($data)));
             q("UPDATE patients SET $sets WHERE id = ?", [...array_values($data), $id]);
-            // Reminders carry the name, number and address they were scheduled with.
-            if ($patient['full_name'] !== $fullName || (string) $patient['phone'] !== $values['phone'] || (string) $patient['email'] !== $values['email']) {
+            // Reminders carry the name and email address they were scheduled with.
+            if ($patient['full_name'] !== $fullName || (string) $patient['email'] !== $values['email']) {
                 reschedule_patient_reminders($id);
             }
             log_activity('patient_updated', 'patient', $id, $fullName);

@@ -1,5 +1,8 @@
 <?php
-// Appointment reminders: scheduling, and delivery over SMS / email.
+// Appointment reminders: scheduling, and delivery by email.
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception as MailerException;
 
 function reminder_message(array $appt): string
 {
@@ -13,17 +16,21 @@ function reminder_message(array $appt): string
 }
 
 /**
- * (Re)schedule reminders for an appointment: one per channel the patient has
- * contact details for, sent at the configured time the day before.
+ * (Re)schedule the email reminder for an appointment, sent at the configured
+ * time the day before. Patients without a valid email get none.
  */
 function schedule_appointment_reminders(int $appointmentId): void
 {
     // Failed ones go too, so nobody retries a reminder for an old time.
     q("UPDATE reminders SET status = 'cancelled' WHERE appointment_id = ? AND status IN ('scheduled','failed')", [$appointmentId]);
 
-    $appt = q_row('SELECT a.*, p.full_name, p.phone, p.email, p.status AS patient_status FROM appointments a
+    $appt = q_row('SELECT a.*, p.full_name, p.email, p.status AS patient_status FROM appointments a
         JOIN patients p ON p.id = a.patient_id WHERE a.id = ?', [$appointmentId]);
     if (!$appt || $appt['patient_status'] === 'archived' || in_array($appt['status'], ['cancelled', 'no_show', 'completed'], true)) {
+        return;
+    }
+    $recipient = (string) $appt['email'];
+    if (!filter_var($recipient, FILTER_VALIDATE_EMAIL)) {
         return;
     }
 
@@ -35,22 +42,16 @@ function schedule_appointment_reminders(int $appointmentId): void
     $sendAt = max($sendAt, time());
 
     $message = reminder_message($appt);
-    $channels = array_filter([
-        'sms'   => is_ph_mobile($appt['phone']) ? normalize_ph_phone($appt['phone']) : null, // landlines can't get SMS
-        'email' => ($appt['email'] && filter_var($appt['email'], FILTER_VALIDATE_EMAIL)) ? $appt['email'] : null,
-    ]);
-    foreach ($channels as $channel => $recipient) {
-        // The patient already got this exact reminder (e.g. only the status changed afterwards).
-        if (q_val("SELECT 1 FROM reminders WHERE appointment_id = ? AND channel = ? AND recipient = ? AND message = ? AND status = 'sent'",
-            [$appointmentId, $channel, $recipient, $message])) {
-            continue;
-        }
-        q('INSERT INTO reminders (patient_id, appointment_id, channel, recipient, message, send_at) VALUES (?, ?, ?, ?, ?, ?)',
-            [$appt['patient_id'], $appointmentId, $channel, $recipient, $message, date('Y-m-d H:i:s', $sendAt)]);
+    // The patient already got this exact reminder (e.g. only the status changed afterwards).
+    if (q_val("SELECT 1 FROM reminders WHERE appointment_id = ? AND recipient = ? AND message = ? AND status = 'sent'",
+        [$appointmentId, $recipient, $message])) {
+        return;
     }
+    q('INSERT INTO reminders (patient_id, appointment_id, recipient, message, send_at) VALUES (?, ?, ?, ?, ?)',
+        [$appt['patient_id'], $appointmentId, $recipient, $message, date('Y-m-d H:i:s', $sendAt)]);
 }
 
-/** Re-plans reminders for a patient's upcoming appointments, e.g. after their phone or email changed. */
+/** Re-plans reminders for a patient's upcoming appointments, e.g. after their name or email changed. */
 function reschedule_patient_reminders(int $patientId): void
 {
     $upcoming = q_all("SELECT id FROM appointments WHERE patient_id = ? AND starts_at > NOW()
@@ -81,9 +82,7 @@ function process_due_reminders(?int $onlyId = null): array
         if ($claimed === 0) {
             continue;
         }
-        [$ok, $error] = $r['channel'] === 'sms'
-            ? send_sms($r['recipient'], $r['message'])
-            : send_email($r['recipient'], config('clinic.name') . ' appointment reminder', $r['message']);
+        [$ok, $error] = send_email($r['recipient'], config('clinic.name') . ' appointment reminder', $r['message']);
         if ($ok) {
             $sent++;
         } else {
@@ -94,53 +93,59 @@ function process_due_reminders(?int $onlyId = null): array
     return [$sent, $failed];
 }
 
-function write_outbox(string $channel, string $to, string $message): array
+/** Test mode: appends the email to storage/outbox.log instead of sending it. */
+function write_outbox(string $to, string $subject, string $message): array
 {
-    $line = sprintf("[%s] %s to %s: %s\n", date('Y-m-d H:i:s'), strtoupper($channel), $to, $message);
+    $line = sprintf("[%s] EMAIL to %s (%s): %s\n", date('Y-m-d H:i:s'), $to, $subject, $message);
     $ok = file_put_contents(APP_ROOT . '/storage/outbox.log', $line, FILE_APPEND | LOCK_EX) !== false;
     return [$ok, $ok ? '' : 'Could not write storage/outbox.log'];
 }
 
-/** SMS via Semaphore (semaphore.co), a common Philippine SMS gateway. */
-function send_sms(string $to, string $message): array
+/** True when emails are really sent (the smtp driver), false in test mode. */
+function email_enabled(): bool
 {
-    if (config('sms.driver') !== 'semaphore') {
-        return write_outbox('sms', $to, $message);
-    }
-    if (!function_exists('curl_init')) {
-        return [false, 'PHP curl extension is not enabled'];
-    }
-    $fields = ['apikey' => config('sms.api_key'), 'number' => normalize_ph_phone($to) ?? preg_replace('/\D+/', '', $to), 'message' => $message];
-    if (config('sms.sender_name')) {
-        $fields['sendername'] = config('sms.sender_name');
-    }
-    $ch = curl_init('https://api.semaphore.co/api/v4/messages');
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => http_build_query($fields),
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 15,
-    ]);
-    $body = curl_exec($ch);
-    $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    $error = curl_error($ch);
-    if ($body === false) {
-        return [false, 'SMS request failed: ' . $error];
-    }
-    return $status >= 200 && $status < 300 ? [true, ''] : [false, "SMS gateway returned HTTP $status: " . mb_substr((string) $body, 0, 150)];
+    return config('email.driver') === 'smtp';
 }
 
-/** Email via PHP mail(); point XAMPP's sendmail at Gmail SMTP (see README). */
+/** Plain-text email over SMTP (e.g. Gmail) with PHPMailer. Returns [ok, error]. */
 function send_email(string $to, string $subject, string $message): array
 {
-    if (config('email.driver') !== 'mail') {
-        return write_outbox('email', $to, $message);
+    if (!email_enabled()) {
+        return write_outbox($to, $subject, $message);
     }
-    $from = config('email.from');
-    $headers = [
-        'From: ' . config('email.from_name') . " <$from>",
-        'Content-Type: text/plain; charset=UTF-8',
-    ];
-    $ok = @mail($to, $subject, $message, implode("\r\n", $headers));
-    return [$ok, $ok ? '' : 'mail() failed; check the sendmail configuration'];
+    require_once APP_ROOT . '/includes/lib/PHPMailer/Exception.php';
+    require_once APP_ROOT . '/includes/lib/PHPMailer/PHPMailer.php';
+    require_once APP_ROOT . '/includes/lib/PHPMailer/SMTP.php';
+
+    $username = (string) config('email.username');
+    $from = (string) config('email.from');
+    if (!filter_var($from, FILTER_VALIDATE_EMAIL)) {
+        $from = $username; // the sender must be an address; the display name is from_name
+    }
+    if ($from === '' || (string) config('email.host') === '') {
+        return [false, 'Email is not configured: set email.host and email.username in config.local.php'];
+    }
+
+    $mail = new PHPMailer(true);
+    try {
+        $mail->isSMTP();
+        $mail->Host       = (string) config('email.host');
+        $mail->Port       = (int) config('email.port', 587);
+        $mail->SMTPSecure = (string) config('email.encryption', 'tls');
+        $mail->SMTPAutoTLS = $mail->SMTPSecure !== '';
+        $mail->SMTPAuth   = $username !== '';
+        $mail->Username   = $username;
+        $mail->Password   = (string) config('email.password');
+        $mail->Timeout    = 20;
+        $mail->CharSet    = PHPMailer::CHARSET_UTF8;
+        $mail->setFrom($from, (string) config('email.from_name', config('clinic.name')));
+        $mail->addAddress($to);
+        $mail->Subject = $subject;
+        $mail->Body    = $message;
+        $mail->isHTML(false);
+        $mail->send();
+        return [true, ''];
+    } catch (MailerException $ex) {
+        return [false, 'Email failed: ' . ($mail->ErrorInfo ?: $ex->getMessage())];
+    }
 }

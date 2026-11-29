@@ -90,6 +90,5 @@ INSERT INTO notices (message, starts_on, ends_on, created_by) VALUES
  ('Heavy rain expected after 3 PM. Rivera aligner delivery may be delayed; review affected appointments.', CURDATE(), CURDATE(), 2),
  ('Compressor maintenance scheduled in 5 days.', CURDATE(), CURDATE() + INTERVAL 5 DAY, 2);
 
-INSERT INTO reminders (patient_id, appointment_id, channel, recipient, message, send_at) VALUES
- (6, 6, 'sms', '0917-123-4567', 'Hi Maria, this is Dental Wellness reminding you of your crown check appointment. Please call us if you need to reschedule.', CONCAT(CURDATE() + INTERVAL 2 DAY, ' 08:00:00')),
- (6, 6, 'email', 'maria.santos@example.com', 'Hi Maria, this is Dental Wellness reminding you of your crown check appointment. Please call us if you need to reschedule.', CONCAT(CURDATE() + INTERVAL 2 DAY, ' 08:00:00'));
+INSERT INTO reminders (patient_id, appointment_id, recipient, message, send_at) VALUES
+ (6, 6, 'maria.santos@example.com', 'Hi Maria, this is Dental Wellness reminding you of your crown check appointment. Please call us if you need to reschedule.', CONCAT(CURDATE() + INTERVAL 2 DAY, ' 08:00:00'));

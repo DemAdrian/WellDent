@@ -15,8 +15,26 @@ function db(): PDO
         $pdo->exec("SET time_zone = '" . (new DateTime())->format('P') . "'");
         ensure_void_columns($pdo);
         ensure_patient_record_columns($pdo);
+        ensure_email_only_reminders($pdo);
     }
     return $pdo;
+}
+
+/**
+ * SMS reminders were dropped. Databases from before then lose their SMS reminders and the
+ * channel column, matching database/schema.sql. Skipped quietly while the table doesn't exist.
+ */
+function ensure_email_only_reminders(PDO $pdo): void
+{
+    try {
+        if (!$pdo->query("SHOW COLUMNS FROM reminders LIKE 'channel'")->fetch()) {
+            return;
+        }
+    } catch (PDOException $ex) {
+        return;
+    }
+    $pdo->exec("DELETE FROM reminders WHERE channel = 'sms'");
+    $pdo->exec('ALTER TABLE reminders DROP COLUMN channel');
 }
 
 /**

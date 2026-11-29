@@ -43,7 +43,7 @@ Every page has the same frame: a menu on the left, the page title and main butto
 | Appointments | Book, reschedule and update appointments; manage the waitlist |
 | Patients | Find, add and edit patient records |
 | Inventory | Track supplies, record stock in and out |
-| Reminders | Check, send or cancel SMS and email reminders |
+| Reminders | Check, send or cancel email reminders |
 | Reports | View and print clinic summaries |
 | Settings | Manage users, phone access and backups (Administrators); procedure fees (Dentists and Administrators) |
 
@@ -144,12 +144,12 @@ These pages keep supplies stocked, patients reminded and the clinic's numbers in
 
 ### Reminders
 
-The app schedules a reminder for every booked appointment, to go out at 8:00 AM the day before, by SMS and/or email. Reminders are only actually sent once an SMS or email provider is set up; until then they are saved in test mode.
+The app schedules a reminder for every booked appointment, to go out at 8:00 AM the day before, by email. Only patients with an email address on file get one. Reminders are only actually sent once email is set up; until then they are saved in test mode.
 
 - **Tabs:** Scheduled, Sent, Failed and All. Numbers in brackets show how many are in each.
 - **Send due now:** sends every reminder whose time has come. Use it if automatic sending is not set up.
 - **Send now / Retry / Cancel:** on each reminder. **Retry** appears on failed ones; check the Failed tab for the reason.
-- **Custom reminder:** click **+ Custom reminder**, choose the **Patient**, **Channel** (SMS or Email), **Send at** time and **Message** (up to 480 characters, about 3 SMS), then click **Schedule**. The patient needs a mobile number or email on file.
+- **Custom reminder:** click **+ Custom reminder**, choose the **Patient**, **Send at** time and **Email message** (up to 2,000 characters), then click **Schedule**. The patient needs an email address on file.
 
 ### Reports
 
@@ -183,6 +183,6 @@ Most problems come from the laptop's server being off or the phone being on a di
 | "Chair is already booked" | Another appointment overlaps on that chair. Check the **Booked on** panel and pick a free time. |
 | "That time has already passed" or outside clinic hours | Pick a later time within opening hours. |
 | Patient not in the booking list | Archived patients are hidden. Add them first, or restore them from **Patients → Filters → Archived**. |
-| Reminders show as sent but patients got nothing | SMS or email is not set up yet, so the app is in test mode. Ask an Administrator. |
-| Reminders on the Failed tab | Check the patient's mobile number or email, then click **Retry**. |
+| Reminders show as sent but patients got nothing | Email is not set up yet, so the app is in test mode. Ask an Administrator. |
+| Reminders on the Failed tab | Check the patient's email address, then click **Retry**. If every reminder fails, ask an Administrator to check the email settings. |
 | Data lost or the laptop failed | An Administrator can restore the latest **Download backup** file in phpMyAdmin. |
