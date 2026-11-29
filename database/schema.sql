@@ -114,6 +114,18 @@ CREATE TABLE IF NOT EXISTS appointments (
     FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
+-- Progress notes written on an appointment (Appointments → open an appointment).
+CREATE TABLE IF NOT EXISTS appointment_progress (
+    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    appointment_id INT UNSIGNED NOT NULL,
+    note           TEXT NOT NULL,
+    recorded_by    INT UNSIGNED NULL,
+    recorded_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_appt_progress (appointment_id, id),
+    FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE,
+    FOREIGN KEY (recorded_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS waitlist (
     id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     patient_id     INT UNSIGNED NOT NULL,

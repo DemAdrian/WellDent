@@ -13,53 +13,44 @@ function db(): PDO
         ]);
         // Keep NOW()/CURDATE() in the clinic's timezone.
         $pdo->exec("SET time_zone = '" . (new DateTime())->format('P') . "'");
-        ensure_void_columns($pdo);
-        ensure_patient_record_columns($pdo);
-        ensure_email_only_reminders($pdo);
+        upgrade_schema($pdo);
     }
     return $pdo;
 }
 
 /**
- * SMS reminders were dropped. Databases from before then lose their SMS reminders and the
- * channel column, matching database/schema.sql. Skipped quietly while the table doesn't exist.
+ * Brings databases made with older versions up to database/schema.sql. One query reads the
+ * columns that matter, so an up-to-date database costs almost nothing per page; anything missing
+ * is added on first use. Skipped while the tables don't exist yet (auth/setup.php says so).
  */
-function ensure_email_only_reminders(PDO $pdo): void
+function upgrade_schema(PDO $pdo): void
 {
-    try {
-        if (!$pdo->query("SHOW COLUMNS FROM reminders LIKE 'channel'")->fetch()) {
-            return;
-        }
-    } catch (PDOException $ex) {
-        return;
+    $columns = [];
+    $rows = $pdo->query("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('users', 'patients', 'treatments', 'payments', 'reminders')");
+    foreach ($rows as $row) {
+        $columns[strtolower($row['TABLE_NAME'])][strtolower($row['COLUMN_NAME'])] = true;
     }
-    $pdo->exec("DELETE FROM reminders WHERE channel = 'sms'");
-    $pdo->exec('ALTER TABLE reminders DROP COLUMN channel');
-}
+    if (count($columns) < 5) {
+        return; // not installed yet
+    }
 
-/**
- * Same columns as database/schema.sql; databases set up before billing entries could be voided
- * get them on first use. Skipped quietly while the tables don't exist yet (auth/setup.php says so).
- */
-function ensure_void_columns(PDO $pdo): void
-{
+    // Billing entries can be voided.
     foreach (['treatments', 'payments'] as $table) {
-        try {
-            if ($pdo->query("SHOW COLUMNS FROM $table LIKE 'voided_at'")->fetch()) {
-                continue;
-            }
-        } catch (PDOException $ex) {
-            return;
+        if (!isset($columns[$table]['voided_at'])) {
+            $pdo->exec("ALTER TABLE $table ADD voided_at DATETIME NULL, ADD voided_by INT UNSIGNED NULL, ADD void_reason VARCHAR(255) NULL");
         }
-        $pdo->exec("ALTER TABLE $table ADD voided_at DATETIME NULL, ADD voided_by INT UNSIGNED NULL, ADD void_reason VARCHAR(255) NULL");
     }
-    // Users' recovery email, for forgot-password links (same column as database/schema.sql).
-    try {
-        if (!$pdo->query("SHOW COLUMNS FROM users LIKE 'email'")->fetch()) {
-            $pdo->exec('ALTER TABLE users ADD email VARCHAR(190) NULL UNIQUE AFTER username');
-        }
-    } catch (PDOException $ex) {
-        return;
+    // Users' recovery email, for forgot-password links.
+    if (!isset($columns['users']['email'])) {
+        $pdo->exec('ALTER TABLE users ADD email VARCHAR(190) NULL UNIQUE AFTER username');
+    }
+    // The paper Patient Information Record's fields.
+    ensure_patient_record_columns($pdo, array_keys($columns['patients']));
+    // SMS reminders were dropped: their rows and the channel column go.
+    if (isset($columns['reminders']['channel'])) {
+        $pdo->exec("DELETE FROM reminders WHERE channel = 'sms'");
+        $pdo->exec('ALTER TABLE reminders DROP COLUMN channel');
     }
 }
 

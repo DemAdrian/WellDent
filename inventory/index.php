@@ -77,8 +77,9 @@ if ($filter === 'low') {
     $sql .= ' AND quantity <= min_quantity';
 }
 if ($search !== '') {
-    $sql .= ' AND (name LIKE ? OR category LIKE ? OR supplier LIKE ?)';
-    array_push($params, "%$search%", "%$search%", "%$search%");
+    $sql .= " AND (name LIKE ? ESCAPE '!' OR category LIKE ? ESCAPE '!' OR supplier LIKE ? ESCAPE '!')";
+    $like = like_contains($search);
+    array_push($params, $like, $like, $like);
 }
 $items = q_all($sql . ' ORDER BY category, name', $params);
 $allItems = q_all('SELECT id, name, unit, quantity FROM inventory_items WHERE is_active = 1 ORDER BY name');

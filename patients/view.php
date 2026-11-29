@@ -13,7 +13,10 @@ $tab = in_array(input('tab'), ['chart', 'billing', 'info'], true) ? input('tab')
 $back = fn(string $tab) => url('patients/view.php') . "?id=$id&tab=$tab";
 ensure_dental_chart_schema(); // converts charts made before the paper-form layout
 $hasAppointment = patient_has_appointment($id);
-$canChart = can('chart.edit') && $hasAppointment;
+// Archived records are read-only until restored; voiding still works so mistakes can be corrected.
+$archived = $patient['status'] === 'archived';
+$canBill = $hasAppointment && !$archived;
+$canChart = can('chart.edit') && $canBill;
 $canVoid = can('billing.delete') && $hasAppointment;
 
 if (is_post()) {
@@ -23,6 +26,10 @@ if (is_post()) {
     if (!$hasAppointment && in_array($action, ['tooth', 'exam', 'treatment', 'void_treatment', 'void_payment'], true)) {
         flash('error', NO_APPOINTMENT_MESSAGE);
         redirect($back(in_array($action, ['tooth', 'exam'], true) ? 'chart' : 'billing'));
+    }
+    if ($archived && in_array($action, ['tooth', 'exam', 'treatment'], true)) {
+        flash('error', ARCHIVED_MESSAGE);
+        redirect($back($action === 'treatment' ? 'billing' : 'chart'));
     }
 
     if ($action === 'tooth') {
@@ -91,6 +98,8 @@ if (is_post()) {
         $tooLong = length_errors(['procedure_name' => input('procedure_name'), 'notes' => input('notes')], ['procedure_name' => ['Procedure', 120], 'notes' => ['Notes', 255]]);
         if (input('procedure_name') === '' || !valid_amount(input('amount'), true) || !valid_date($date) || ($tooth && !valid_tooth($tooth))) {
             flash('error', 'Enter a procedure, a valid date, a tooth from the chart (if any) and an amount from ₱0 to ' . money(MAX_AMOUNT) . '.');
+        } elseif ($date > date('Y-m-d')) {
+            flash('error', 'The treatment date can’t be in the future. Record treatments once they are done.');
         } elseif ($tooLong) {
             flash('error', implode(' ', $tooLong));
         } elseif ($dentistId !== '' && !in_array((int) $dentistId, array_map('intval', array_column(dentist_options(), 'id')), true)) {
@@ -299,7 +308,7 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
       <?php if ($patient['status'] !== 'archived'): ?>
       <a class="btn btn-sm" href="<?= url('appointments/form.php') ?>?patient_id=<?= $id ?>">Book appointment</a>
     <?php endif; ?>
-    <?php if ($hasAppointment): ?><a class="btn btn-sm" href="<?= url('patients/payment.php') ?>?patient_id=<?= $id ?>">Log payment</a><?php endif; ?>
+    <?php if ($canBill): ?><a class="btn btn-sm" href="<?= url('patients/payment.php') ?>?patient_id=<?= $id ?>">Log payment</a><?php endif; ?>
     <?php if ($patient['status'] === 'archived' && can('patients.archive')): ?>
       <form method="post" data-confirm="Restore this patient?">
         <?= csrf_field() ?><input type="hidden" name="action" value="restore">
@@ -322,7 +331,9 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
   <a href="<?= $back('info') ?>" class="<?= $tab === 'info' ? 'active' : '' ?>">Patient Info</a>
 </nav>
 
-<?php if (!$hasAppointment && $tab !== 'info'): ?>
+<?php if ($archived && $tab !== 'info'): ?>
+  <div class="flash flash-info no-print" role="status"><span><?= e(ARCHIVED_MESSAGE) ?></span></div>
+<?php elseif (!$hasAppointment && $tab !== 'info'): ?>
   <div class="flash flash-info no-appointment-notice no-print" role="status">
     <span><b>No appointment yet.</b> The dental chart and billing are view-only until this patient has been booked.</span>
     <?php if ($patient['status'] !== 'archived'): ?><a class="btn btn-sm btn-primary" href="<?= url('appointments/form.php') ?>?patient_id=<?= $id ?>">Book appointment</a><?php endif; ?>
@@ -333,7 +344,8 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
   <section class="card">
     <div class="card-head"><h2>Dental Record Chart</h2><span class="muted small">FDI numbering</span></div>
     <p class="muted small" style="margin:6px 0 16px"><?= $canChart ? 'Click any tooth to view its history, set its status boxes and mark affected surfaces.'
-        : (!$hasAppointment ? 'Click any tooth to view its history. Book an appointment to update the chart.' : 'Click any tooth to view its history. Only dentists can change the chart.') ?></p>
+        : ($archived ? 'Click any tooth to view its history. Restore the patient to update the chart.'
+        : (!$hasAppointment ? 'Click any tooth to view its history. Book an appointment to update the chart.' : 'Click any tooth to view its history. Only dentists can change the chart.')) ?></p>
     <?= render_dental_chart($toothState) ?>
     <?= render_chart_legend() ?>
     <h3 style="margin-bottom:12px">Charted teeth</h3>
@@ -437,6 +449,8 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
       <div class="row no-print">
         <?php if ($hasAppointment): ?>
           <a class="btn btn-sm" href="<?= $back('billing') ?>&amp;format=pdf">Statement PDF</a>
+        <?php endif; ?>
+        <?php if ($canBill): ?>
           <a class="btn btn-sm" href="<?= url('patients/payment.php') ?>?patient_id=<?= $id ?>">+ Log payment</a>
           <button class="btn btn-sm btn-primary" data-open="#treatment-dialog">+ Add treatment</button>
         <?php endif; ?>
@@ -470,6 +484,7 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
     </p>
   </section>
 
+  <?php if ($canBill): ?>
   <dialog id="treatment-dialog">
     <form class="dialog-body" method="post">
       <div class="dialog-head"><h2>Add treatment</h2><button type="button" class="close" aria-label="Close">×</button></div>
@@ -482,7 +497,7 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
       </div>
       <p class="hint" data-fee-hint hidden></p>
       <div class="row">
-        <div class="field spacer"><label for="tr-date">Date</label><input type="date" id="tr-date" name="performed_on" value="<?= date('Y-m-d') ?>" required></div>
+        <div class="field spacer"><label for="tr-date">Date</label><input type="date" id="tr-date" name="performed_on" value="<?= date('Y-m-d') ?>" max="<?= date('Y-m-d') ?>" required></div>
         <div class="field spacer"><label for="tr-dent">Dentist</label>
           <select id="tr-dent" name="dentist_id"><option value="">—</option><?php foreach (dentist_options() as $d): ?><option value="<?= $d['id'] ?>"<?= selected($d['id'], $user['id']) ?>><?= e($d['name']) ?></option><?php endforeach; ?></select></div>
       </div>
@@ -490,6 +505,7 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
       <div><button class="btn btn-primary" type="submit">Save treatment</button></div>
     </form>
   </dialog>
+  <?php endif; ?>
 
   <?php if ($canVoid): ?>
     <dialog id="void-dialog">

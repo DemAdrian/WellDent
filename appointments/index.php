@@ -103,7 +103,7 @@ $appointments = q_all('SELECT a.*, p.full_name, p.phone, p.status AS patient_sta
 $matches = [];
 $hasNext = false;
 if ($search !== '') {
-    $like = '%' . strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+    $like = like_contains($search);
     $offset = ($page - 1) * 25;
     $matches = q_all("SELECT a.id, a.starts_at, a.status, a.procedure_name, a.patient_id, p.full_name, p.status AS patient_status
         FROM appointments a JOIN patients p ON p.id = a.patient_id

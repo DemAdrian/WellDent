@@ -12,8 +12,8 @@ $perPage = 25;
 $where = [];
 $params = [];
 if ($search !== '') {
-    $where[] = '(p.full_name LIKE ? OR p.phone LIKE ? OR p.email LIKE ? OR p.record_no LIKE ?)';
-    $like = '%' . $search . '%';
+    $where[] = "(p.full_name LIKE ? ESCAPE '!' OR p.phone LIKE ? ESCAPE '!' OR p.email LIKE ? ESCAPE '!' OR p.record_no LIKE ? ESCAPE '!')";
+    $like = like_contains($search);
     array_push($params, $like, $like, $like, $like);
 }
 if (isset(PATIENT_STATUSES[$status])) {

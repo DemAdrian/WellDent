@@ -64,14 +64,9 @@ const PATIENT_RECORD_COLUMNS = [
     'blood_type' => 'VARCHAR(10) NULL', 'blood_pressure' => 'VARCHAR(20) NULL', 'medical_conditions' => 'TEXT NULL',
 ];
 
-/** Adds the paper-form columns to databases created before them. */
-function ensure_patient_record_columns(PDO $pdo): void
+/** Adds the paper-form columns to databases created before them. $have: the patients table's column names, lowercase. */
+function ensure_patient_record_columns(PDO $pdo, array $have): void
 {
-    try {
-        $have = array_column($pdo->query('SHOW COLUMNS FROM patients')->fetchAll(PDO::FETCH_ASSOC), 'Field');
-    } catch (PDOException $ex) {
-        return; // tables not installed yet
-    }
     $missing = array_diff_key(PATIENT_RECORD_COLUMNS, array_flip($have));
     if ($missing) {
         $pdo->exec('ALTER TABLE patients ' . implode(', ', array_map(fn($c, $def) => "ADD $c $def", array_keys($missing), $missing)));

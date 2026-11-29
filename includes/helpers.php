@@ -154,6 +154,15 @@ function input(string $key, $default = ''): string
     return is_string($value) ? trim($value) : (string) $default;
 }
 
+/**
+ * "%term%" for a LIKE search that matches the text literally, so % and _ typed in a search box
+ * aren't wildcards. Use with ESCAPE '!': WHERE name LIKE ? ESCAPE '!'.
+ */
+function like_contains(string $term): string
+{
+    return '%' . strtr($term, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+}
+
 function nullable(string $value): ?string
 {
     return $value === '' ? null : $value;

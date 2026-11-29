@@ -20,7 +20,9 @@ function patient_has_appointment(int $patientId): bool
     return (bool) q_val("SELECT 1 FROM appointments WHERE patient_id = ? AND status <> 'cancelled' LIMIT 1", [$patientId]);
 }
 
-const NO_APPOINTMENT_MESSAGE = 'This patient doesn’t have an appointment yet. Book one before updating the dental chart, treatments or billing.';
+const ARCHIVED_MESSAGE = 'This patient is archived. Restore the record before updating the dental chart, treatments or billing.';
+
+const NO_APPOINTMENT_MESSAGE ='This patient doesn’t have an appointment yet. Book one before updating the dental chart, treatments or billing.';
 
 /** Detects booking edits made after a staff member opened the form. */
 function appointment_version(array $appointment): string

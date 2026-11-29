@@ -18,7 +18,9 @@ if (is_post()) {
         $values[$key] = input($key);
     }
     $patientId = (int) $values['patient_id'];
-    if (!q_val('SELECT 1 FROM patients WHERE id = ?', [$patientId])) $errors[] = 'Choose a patient.';
+    $patientStatus = q_val('SELECT status FROM patients WHERE id = ?', [$patientId]);
+    if (!$patientStatus) $errors[] = 'Choose a patient.';
+    elseif ($patientStatus === 'archived') $errors[] = ARCHIVED_MESSAGE;
     elseif (!patient_has_appointment($patientId)) $errors[] = NO_APPOINTMENT_MESSAGE;
     if (!valid_amount($values['amount'])) $errors[] = 'Enter an amount from ₱0.01 to ' . money(MAX_AMOUNT) . ', with at most 2 decimals.';
     $errors = array_merge($errors, length_errors($values, ['reference' => ['Reference', 80], 'notes' => ['Notes', 255]]));
@@ -40,12 +42,16 @@ $patients = q_all('SELECT p.id, p.full_name, b.balance,
     FROM patients p JOIN ' . BALANCES . " b ON b.patient_id = p.id
     WHERE p.status <> 'archived' ORDER BY b.balance > 0 DESC, p.full_name");
 $preselected = (int) $values['patient_id'];
-$preselectedBlocked = $preselected && !is_post() && !patient_has_appointment($preselected);
+$preselectedArchived = $preselected && !is_post() && q_val('SELECT status FROM patients WHERE id = ?', [$preselected]) === 'archived';
+$preselectedBlocked = $preselected && !is_post() && !$preselectedArchived && !patient_has_appointment($preselected);
 
 layout_start('Log payment', 'patients', ['subtitle' => 'Record a payment against a patient account']);
 ?>
 <form class="card stack" method="post" style="max-width:640px">
   <?php if ($errors): ?><ul class="errors"><?php foreach ($errors as $err): ?><li><?= e($err) ?></li><?php endforeach; ?></ul><?php endif; ?>
+  <?php if ($preselectedArchived): ?>
+    <div class="flash flash-info" role="status"><span><?= e(ARCHIVED_MESSAGE) ?></span></div>
+  <?php endif; ?>
   <?php if ($preselectedBlocked): ?>
     <div class="flash flash-info no-appointment-notice" role="status">
       <span><?= e(NO_APPOINTMENT_MESSAGE) ?></span>
