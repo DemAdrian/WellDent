@@ -82,6 +82,63 @@ function is_https(): bool
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
 }
 
+/**
+ * The Host this page was opened with ("192.168.1.20" or "localhost:8080"), but only when it is
+ * this computer's own name or IP, or the host of config('app_url'). Null otherwise, so a forged
+ * Host header can't make us send people to another site.
+ */
+function trusted_request_host(): ?string
+{
+    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    if (!preg_match('/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/D', $host, $m)) {
+        return null;
+    }
+    $self = strtolower((string) gethostname());
+    $trusted = array_merge(['localhost', '127.0.0.1', '[::1]', $self], gethostbynamel($self) ?: []);
+    $configured = strtolower((string) parse_url((string) config('app_url', ''), PHP_URL_HOST));
+    if ($configured !== '') {
+        $trusted[] = $configured;
+    }
+    return in_array($m[1], $trusted, true) ? $host : null;
+}
+
+/**
+ * Sends the page to the browser now and closes the connection, so slow work after it (sending
+ * an email) doesn't keep the browser waiting, and can't be timed by whoever made the request.
+ * Call after the page's output; only works if that output is still buffered (ob_start()).
+ */
+function finish_response(): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close(); // don't hold up this browser's next page while we work
+    }
+    ignore_user_abort(true);
+    set_time_limit(120);
+    if (function_exists('fastcgi_finish_request')) {
+        while (ob_get_level() > 0) {
+            ob_end_flush();
+        }
+        fastcgi_finish_request();
+        return;
+    }
+    // Apache with mod_php (XAMPP): announce the exact length and close, then flush.
+    $body = '';
+    while (ob_get_level() > 0) {
+        $body = ob_get_clean() . $body;
+    }
+    if (!headers_sent()) {
+        if (function_exists('apache_setenv')) {
+            @apache_setenv('no-gzip', '1'); // compressing would change the length we announce
+        }
+        header('Connection: close');
+        if (!ini_get('zlib.output_compression')) {
+            header('Content-Length: ' . strlen($body));
+        }
+    }
+    echo $body;
+    flush();
+}
+
 /** Call at the top of every POST handler. */
 function verify_csrf(): void
 {

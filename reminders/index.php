@@ -8,14 +8,20 @@ if (is_post()) {
     verify_csrf();
     $action = input('action');
     if ($action === 'run') {
-        [$sent, $failed] = process_due_reminders();
-        log_activity('reminders_run', null, null, "$sent sent, $failed failed");
-        flash($failed ? 'error' : 'success', "$sent reminder(s) sent" . ($failed ? ", $failed failed. See the Failed tab." : '.'));
+        [$sent, $failed, $skipped] = process_due_reminders();
+        log_activity('reminders_run', null, null, "$sent sent, $failed failed, $skipped skipped (appointment passed)");
+        flash($failed ? 'error' : 'success', "$sent reminder(s) sent"
+            . ($failed ? ", $failed failed. See the Failed tab." : '.')
+            . ($skipped ? " $skipped were cancelled because their appointment had already passed." : ''));
     } elseif ($action === 'send_now' || $action === 'retry') {
         $rid = (int) input('id');
         q("UPDATE reminders SET status = 'scheduled', send_at = NOW() WHERE id = ? AND status IN ('scheduled','failed')", [$rid]);
-        [$sent] = process_due_reminders($rid);
-        flash($sent ? 'success' : 'error', $sent ? 'Reminder sent.' : 'Sending failed. See the error on the Failed tab.');
+        [$sent, , $skipped] = process_due_reminders($rid);
+        if ($skipped) {
+            flash('error', 'Not sent: that appointment has already passed, so the reminder was cancelled.');
+        } else {
+            flash($sent ? 'success' : 'error', $sent ? 'Reminder sent.' : 'Sending failed. See the error on the Failed tab.');
+        }
     } elseif ($action === 'cancel') {
         q("UPDATE reminders SET status = 'cancelled' WHERE id = ? AND status IN ('scheduled','failed')", [(int) input('id')]);
         flash('success', 'Reminder cancelled.');

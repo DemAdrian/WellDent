@@ -61,24 +61,36 @@ function reschedule_patient_reminders(int $patientId): void
     }
 }
 
-/** Sends every scheduled reminder that is due. Returns [sent, failed]. */
+/** Error shown on reminders that were dropped because their appointment had already started. */
+const REMINDER_TOO_LATE = 'Not sent: the appointment time had already passed.';
+
+/**
+ * Sends every scheduled reminder that is due. Returns [sent, failed, skipped]; skipped counts
+ * appointment reminders cancelled because the appointment had already started (e.g. the clinic
+ * PC was off when they were due), so patients never get a reminder for a visit that is over.
+ */
 function process_due_reminders(?int $onlyId = null): array
 {
-    $sql = "SELECT * FROM reminders WHERE status = 'scheduled' AND send_at <= NOW()";
-    $params = [];
-    if ($onlyId !== null) {
-        $sql .= ' AND id = ?';
-        $params[] = $onlyId;
-    }
+    $only = $onlyId !== null ? ' AND r.id = ?' : '';
+    $params = $onlyId !== null ? [$onlyId] : [];
+    $skipped = q("UPDATE reminders r JOIN appointments a ON a.id = r.appointment_id
+        SET r.status = 'cancelled', r.error = ?
+        WHERE r.status = 'scheduled' AND r.send_at <= NOW() AND a.starts_at <= NOW()$only",
+        [REMINDER_TOO_LATE, ...$params])->rowCount();
+
+    $sql = "SELECT r.* FROM reminders r WHERE r.status = 'scheduled' AND r.send_at <= NOW()$only";
     // Rows are marked sent before sending; don't let a closed tab or the web time limit
     // stop the batch halfway and leave a claimed reminder that never went out.
     ignore_user_abort(true);
     set_time_limit(0);
 
     $sent = $failed = 0;
-    foreach (q_all($sql . ' ORDER BY send_at LIMIT 100', $params) as $r) {
+    foreach (q_all($sql . ' ORDER BY r.send_at LIMIT 100', $params) as $r) {
         // Claim the row before sending, so a scheduled run and a "Send due now" click can't both send it.
-        $claimed = q("UPDATE reminders SET status = 'sent', sent_at = NOW(), error = NULL WHERE id = ? AND status = 'scheduled'", [$r['id']])->rowCount();
+        // The appointment check repeats here in case it started while earlier emails in this batch were going out.
+        $claimed = q("UPDATE reminders r LEFT JOIN appointments a ON a.id = r.appointment_id
+            SET r.status = 'sent', r.sent_at = NOW(), r.error = NULL
+            WHERE r.id = ? AND r.status = 'scheduled' AND (a.id IS NULL OR a.starts_at > NOW())", [$r['id']])->rowCount();
         if ($claimed === 0) {
             continue;
         }
@@ -90,7 +102,7 @@ function process_due_reminders(?int $onlyId = null): array
             $failed++;
         }
     }
-    return [$sent, $failed];
+    return [$sent, $failed, $skipped];
 }
 
 /** Test mode: appends the email to storage/outbox.log instead of sending it. */

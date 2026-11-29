@@ -6,11 +6,13 @@ if (current_user()) {
 }
 
 $sent = false;
+$deliver = null;
 if (is_post()) {
     verify_csrf();
-    request_password_reset(mb_substr(input('identifier'), 0, 190), client_ip());
+    $deliver = request_password_reset(mb_substr(input('identifier'), 0, 190), client_ip());
     $sent = true;
 }
+ob_start(); // held until the end, so finish_response() can send the page before the email goes out
 ?>
 <!doctype html>
 <html lang="en">
@@ -43,3 +45,9 @@ if (is_post()) {
 <?php clinic_footer(); ?>
 </body>
 </html>
+<?php
+// Real or not, the browser gets the same page just as fast; only then is the email sent.
+if ($deliver !== null) {
+    finish_response();
+    $deliver();
+}

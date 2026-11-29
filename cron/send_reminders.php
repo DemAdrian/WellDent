@@ -6,6 +6,6 @@ if (PHP_SAPI !== 'cli') {
 }
 require dirname(__DIR__) . '/includes/bootstrap.php';
 
-[$sent, $failed] = process_due_reminders();
-echo date('Y-m-d H:i:s') . " sent=$sent failed=$failed\n";
+[$sent, $failed, $skipped] = process_due_reminders();
+echo date('Y-m-d H:i:s') . " sent=$sent failed=$failed skipped=$skipped\n";
 exit($failed > 0 ? 1 : 0);

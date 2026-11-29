@@ -209,8 +209,7 @@ function ensure_password_resets_table(): void
 
 /**
  * The address emailed links should point to. Uses config('app_url') when set; otherwise the
- * address this page was opened with, but only if it is this computer's own name or IP, so a
- * forged Host header can't send someone a link to another site.
+ * address this page was opened with, if trusted_request_host() accepts it.
  */
 function app_base_url(): ?string
 {
@@ -218,47 +217,41 @@ function app_base_url(): ?string
     if ($configured !== '') {
         return $configured;
     }
-    $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
-    if (!preg_match('/^([a-z0-9.-]+)(:\d{1,5})?$/D', $host, $m)) {
-        return null;
-    }
-    $self = strtolower((string) gethostname());
-    $trusted = array_merge(['localhost', '127.0.0.1', $self], gethostbynamel($self) ?: []);
-    if (!in_array($m[1], $trusted, true)) {
-        return null;
-    }
-    return (is_https() ? 'https://' : 'http://') . $host . rtrim(url(), '/');
+    $host = trusted_request_host();
+    return $host === null ? null : (is_https() ? 'https://' : 'http://') . $host . rtrim(url(), '/');
 }
 
 /**
- * Emails a reset link when the username or email matches an active account with a recovery
- * email. Says nothing either way, so the form can't be used to discover usernames.
+ * Prepares a reset link when the username or email matches an active account with a recovery
+ * email, and returns the step that emails it (null when there is nothing to send). The caller
+ * runs that step only after the page has gone out (finish_response()), so every request answers
+ * equally fast and the form can't be used to discover usernames, by its wording or its timing.
  */
-function request_password_reset(string $identifier, string $ip): void
+function request_password_reset(string $identifier, string $ip): ?Closure
 {
     ensure_password_resets_table();
     q('DELETE FROM password_resets WHERE created_at < NOW() - INTERVAL 1 DAY');
     $deviceCount = (int) q_val('SELECT COUNT(*) FROM password_resets WHERE ip = ? AND created_at > NOW() - INTERVAL 1 HOUR', [$ip]);
     if ($deviceCount >= RESET_MAX_PER_DEVICE) {
-        return;
+        return null;
     }
     $identifier = trim($identifier);
     $user = $identifier === '' ? null : q_row('SELECT id, name, username, email FROM users
         WHERE is_active = 1 AND email IS NOT NULL AND (username = ? OR email = ?) LIMIT 1', [$identifier, $identifier]);
     if (!$user) {
         q('INSERT INTO password_resets (ip) VALUES (?)', [$ip]);
-        return;
+        return null;
     }
     $userCount = (int) q_val('SELECT COUNT(*) FROM password_resets WHERE user_id = ? AND created_at > NOW() - INTERVAL 1 HOUR', [$user['id']]);
     if ($userCount >= RESET_MAX_PER_USER) {
         q('INSERT INTO password_resets (ip) VALUES (?)', [$ip]);
-        return;
+        return null;
     }
     $base = app_base_url();
     if ($base === null) {
         error_log('Password reset not sent: open WellDent+ by this computer\'s address or set app_url in config.local.php.');
         log_activity('password_reset_failed', 'user', (int) $user['id'], 'Unrecognised site address', (int) $user['id']);
-        return;
+        return null;
     }
 
     $token = bin2hex(random_bytes(32));
@@ -272,8 +265,10 @@ function request_password_reset(string $identifier, string $ip): void
         . "Someone asked to reset the WellDent+ password for the username \"{$user['username']}\" at " . config('clinic.name') . ".\n\n"
         . "To choose a new password, open this link within " . RESET_LINK_MINUTES . " minutes:\n$link\n\n"
         . "If you didn't ask for this, ignore this email; your password stays the same.\n";
-    [$ok, $error] = send_email($user['email'], config('clinic.name') . ' password reset', $message);
-    log_activity($ok ? 'password_reset_requested' : 'password_reset_failed', 'user', (int) $user['id'], $ok ? null : $error, (int) $user['id']);
+    return function () use ($user, $message): void {
+        [$ok, $error] = send_email($user['email'], config('clinic.name') . ' password reset', $message);
+        log_activity($ok ? 'password_reset_requested' : 'password_reset_failed', 'user', (int) $user['id'], $ok ? null : $error, (int) $user['id']);
+    };
 }
 
 /** The pending reset for this token, or null when it is unknown, used, or expired. */

@@ -38,7 +38,14 @@ require __DIR__ . '/layout.php';
 
 if (PHP_SAPI !== 'cli') {
     if (config('security.force_https') && !is_https()) {
-        redirect('https://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']);
+        // Only to a host we recognise: a forged Host header must not redirect people to another site.
+        $host = trusted_request_host();
+        if ($host === null) {
+            http_response_code(400);
+            header('Content-Type: text/plain; charset=utf-8');
+            exit('Open WellDent+ using this computer\'s name or IP address, or the address set as app_url in config.local.php.');
+        }
+        redirect('https://' . $host . '/' . ltrim((string) ($_SERVER['REQUEST_URI'] ?? ''), '/'));
     }
     header_remove('X-Powered-By');
 
