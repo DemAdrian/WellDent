@@ -49,11 +49,11 @@ if (PHP_SAPI !== 'cli') {
     }
     header_remove('X-Powered-By');
 
-    $idle = (int) config('security.idle_minutes', 30);
+    $idle = (int) config('security.idle_minutes', 0);
     ini_set('session.use_strict_mode', '1'); // ignore session IDs the server never issued
-    if ($idle > 0) {
-        ini_set('session.gc_maxlifetime', (string) max(1440, $idle * 60));
-    }
+    // With no idle limit, keep session files for 30 days so PHP's cleanup
+    // (24 minutes by default) doesn't sign people out anyway.
+    ini_set('session.gc_maxlifetime', (string) ($idle > 0 ? max(1440, $idle * 60) : 30 * 86400));
     session_name('welldent');
     session_set_cookie_params(['httponly' => true, 'samesite' => 'Lax', 'secure' => is_https()]);
     session_start();

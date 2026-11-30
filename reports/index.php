@@ -131,26 +131,31 @@ layout_start('Reports', 'reports', [
   </section>
 
   <?php
-  $activityTable = function (array $rows): void { ?>
-    <div class="table-wrap"><table class="table-cards"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>
-      <?php foreach ($rows as $a): ?>
+  $activityRows = function (array $rows): void {
+      foreach ($rows as $a): ?>
         <tr><td style="white-space:nowrap"><?= e(fmt_date($a['created_at'], 'M j, g:i A')) ?></td><td data-label="User"><?= e($a['name'] ?? '—') ?></td>
           <td data-label="Action"><?= e(ucfirst(str_replace('_', ' ', $a['action']))) ?></td>
           <td data-label="Details"><?= $a['entity'] === 'patient' && $a['entity_id'] ? '<a href="' . url('patients/view.php') . '?id=' . (int) $a['entity_id'] . '">' . e($a['details'] ?: 'Patient') . '</a>' : e($a['details'] ?? '') ?></td></tr>
-      <?php endforeach; ?>
-      <?php if (!$rows): ?><tr><td colspan="4" class="empty">No activity in this range.</td></tr><?php endif; ?>
-    </tbody></table></div>
-  <?php };
+      <?php endforeach;
+  };
   $olderActivity = array_slice($activity, 5);
   ?>
   <section class="card">
     <h2>Activity log</h2>
-    <?php $activityTable(array_slice($activity, 0, 5)); ?>
+    <div class="table-wrap"><table class="table-cards"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
+      <tbody>
+        <?php $activityRows(array_slice($activity, 0, 5)); ?>
+        <?php if (!$activity): ?><tr><td colspan="4" class="empty">No activity in this range.</td></tr><?php endif; ?>
+      </tbody>
+      <?php if ($olderActivity): ?>
+        <tbody id="activity-older" class="activity-older" hidden><?php $activityRows($olderActivity); ?></tbody>
+      <?php endif; ?>
+    </table></div>
     <?php if ($olderActivity): ?>
-      <details class="activity-more" data-print-open>
-        <summary>Show <?= count($olderActivity) ?> more</summary>
-        <?php $activityTable($olderActivity); ?>
-      </details>
+      <div class="activity-more">
+        <button type="button" class="activity-toggle" aria-expanded="false" aria-controls="activity-older"
+          data-more="Show <?= count($olderActivity) ?> more" data-less="Show less">Show <?= count($olderActivity) ?> more</button>
+      </div>
     <?php endif; ?>
   </section>
 </div>

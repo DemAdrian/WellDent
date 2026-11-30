@@ -112,7 +112,7 @@ The old single-folder addresses (`patients.php`, `patient.php?id=…`, `login.ph
 - Every form carries a CSRF token, and all queries use prepared statements.
 - Apache (`.htaccess`) blocks web access to `config/`, `includes/`, `database/`, `cron/` and `storage/`, hidden files such as `.git`, Markdown/SQL/log files, and folder listings. These rules need `AllowOverride All` for the WellDent folder (XAMPP's default for `htdocs`).
 - PHP errors are logged to `storage/php-errors.log` and never shown on screen. Set `'security' => ['debug' => true]` in `config/config.local.php` while developing to see them.
-- Sessions sign out after 30 minutes without activity (`security.idle_minutes`). Changing or resetting a password signs out that user's other sessions.
+- Sessions stay signed in until the user signs out or closes the browser. To sign out idle sessions automatically, set `security.idle_minutes` (e.g. 30). Changing or resetting a password signs out that user's other sessions.
 - Archiving a patient hides the record and keeps it, since medical records should be retained. Only admins can delete billing entries.
 - Over plain `http://`, anyone on the same Wi-Fi can read what's sent. Set up HTTPS (below) before real patient data goes on the network.
 

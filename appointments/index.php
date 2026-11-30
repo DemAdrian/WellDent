@@ -194,7 +194,7 @@ layout_start('Appointments', 'appointments', [
   </div>
 <?php endforeach; ?>
 
-<div class="layout-side">
+<div class="layout-side<?= $view === 'week' ? ' layout-week' : '' ?>">
   <div>
     <?php if ($view === 'day'): ?>
       <div class="day-table">
@@ -228,20 +228,102 @@ layout_start('Appointments', 'appointments', [
         <?php endforeach; ?>
       </div>
     <?php else: ?>
-      <div class="week">
-        <?php for ($i = 0; $i < 7; $i++):
-            $d = date('Y-m-d', strtotime("$rangeStart +$i day"));
-            $dayAppts = array_filter($active, fn($a) => substr($a['starts_at'], 0, 10) === $d); ?>
-          <div class="week-day<?= $d === date('Y-m-d') ? ' today' : '' ?>">
-            <h3><a href="<?= url('appointments/') ?>?view=day&amp;date=<?= $d ?>" style="color:inherit"><?= date('D j', strtotime($d)) ?></a></h3>
-            <?php foreach ($dayAppts as $a): ?>
-              <a class="week-item <?= e($a['status']) ?>" href="<?= url('appointments/form.php') ?>?id=<?= $a['id'] ?>">
-                <b><?= fmt_time($a['starts_at']) ?></b><?= e($a['full_name']) ?><br><span class="muted"><?= e($a['procedure_name']) ?></span>
-              </a>
-            <?php endforeach; ?>
-            <?php if (!$dayAppts): ?><p class="muted small">Open</p><?php endif; ?>
+<?php
+      // Time-grid calendar: clinic hours down the side, stretched to fit any booking outside them.
+      $toMin = fn(string $hm) => (int) substr($hm, 0, 2) * 60 + (int) substr($hm, 3, 2);
+      $gridStart = intdiv($toMin(config('clinic.opens')), 60) * 60;
+      $gridEnd = (int) ceil($toMin(config('clinic.closes')) / 60) * 60;
+      foreach ($active as $a) {
+          $s = $toMin(substr($a['starts_at'], 11, 5));
+          $gridStart = min($gridStart, intdiv($s, 60) * 60);
+          $gridEnd = max($gridEnd, (int) min(1440, ceil(($s + (int) $a['duration_min']) / 60) * 60));
+      }
+      $hourPx = 64;
+      $hours = range($gridStart / 60, $gridEnd / 60 - 1);
+      $today = date('Y-m-d');
+      $nowMin = (int) date('G') * 60 + (int) date('i');
+      ?>
+      <div class="cal" style="--hour-px:<?= $hourPx ?>px">
+        <div class="cal-scroll">
+          <div class="cal-grid">
+            <div class="cal-head">
+              <div class="cal-corner"></div>
+              <?php for ($i = 0; $i < 7; $i++): $d = date('Y-m-d', strtotime("$rangeStart +$i day")); ?>
+                <a class="cal-dh<?= $d === $today ? ' is-today' : '' ?><?= $d < $today ? ' is-past' : '' ?>" href="<?= url('appointments/') ?>?view=day&amp;date=<?= $d ?>" title="Open day view">
+                  <span><?= date('D', strtotime($d)) ?></span><b><?= date('j', strtotime($d)) ?></b>
+                </a>
+              <?php endfor; ?>
+            </div>
+            <div class="cal-body" style="height:<?= count($hours) * $hourPx ?>px">
+              <div class="cal-times">
+                <?php foreach ($hours as $h): ?><span><?= e(date('g A', mktime($h, 0))) ?></span><?php endforeach; ?>
+              </div>
+              <?php for ($i = 0; $i < 7; $i++):
+                  $d = date('Y-m-d', strtotime("$rangeStart +$i day"));
+                  $dayAppts = array_values(array_filter($active, fn($a) => substr($a['starts_at'], 0, 10) === $d));
+                  // Side-by-side lanes for overlapping bookings.
+                  $events = [];
+                  $cluster = [];
+                  $clusterEnd = -1;
+                  $laneEnds = [];
+                  $flush = function () use (&$cluster, &$events, &$laneEnds) {
+                      $n = max(1, count($laneEnds));
+                      foreach ($cluster as $ev) { $ev['lanes'] = $n; $events[] = $ev; }
+                      $cluster = [];
+                      $laneEnds = [];
+                  };
+                  foreach ($dayAppts as $a) {
+                      $s = $toMin(substr($a['starts_at'], 11, 5));
+                      $e = $s + max(15, (int) $a['duration_min']);
+                      if ($s >= $clusterEnd) {
+                          $flush(); // nothing earlier still running: start a new group
+                          $clusterEnd = $e;
+                      } else {
+                          $clusterEnd = max($clusterEnd, $e);
+                      }
+                      $lane = 0;
+                      while (isset($laneEnds[$lane]) && $laneEnds[$lane] > $s) $lane++;
+                      $laneEnds[$lane] = $e;
+                      $cluster[] = ['a' => $a, 's' => $s, 'e' => $e, 'lane' => $lane];
+                  }
+                  $flush();
+              ?>
+                <div class="cal-col<?= $d === $today ? ' is-today' : '' ?>">
+                  <?php foreach ($hours as $h):
+                      $bookable = $d > $today || ($d === $today && ($h + 1) * 60 > $nowMin); ?>
+                    <?php if ($bookable): ?>
+                      <a class="cal-slot" href="<?= url('appointments/form.php') ?>?date=<?= $d ?>&amp;time=<?= sprintf('%02d:00', $h) ?>" aria-label="Book <?= e(date('D M j', strtotime($d))) ?> at <?= e(date('g A', mktime($h, 0))) ?>"><span>+ Book</span></a>
+                    <?php else: ?>
+                      <div class="cal-slot is-past"></div>
+                    <?php endif; ?>
+                  <?php endforeach; ?>
+                  <?php foreach ($events as $ev):
+                      $a = $ev['a'];
+                      $top = ($ev['s'] - $gridStart) / 60 * $hourPx;
+                      $height = max(26, ($ev['e'] - $ev['s']) / 60 * $hourPx - 3);
+                      $w = 100 / $ev['lanes']; ?>
+                    <a class="cal-ev st-<?= e($a['status']) ?><?= $height < 52 ? ' is-short' : '' ?>" href="<?= url('appointments/form.php') ?>?id=<?= $a['id'] ?>"
+                       style="top:<?= round($top, 1) ?>px;height:<?= round($height, 1) ?>px;left:calc(<?= round($ev['lane'] * $w, 3) ?>% + 3px);width:calc(<?= round($w, 3) ?>% - 6px)"
+                       title="<?= e(fmt_time($a['starts_at']) . ' · ' . $a['full_name'] . ' · ' . $a['procedure_name'] . ' · ' . (int) $a['duration_min'] . ' min · ' . APPOINTMENT_STATUSES[$a['status']]) ?>">
+                      <b><?= fmt_time($a['starts_at']) ?></b>
+                      <span class="cal-ev-name"><?= e($a['full_name']) ?></span>
+                      <span class="cal-ev-proc"><?= e($a['procedure_name']) ?></span>
+                    </a>
+                  <?php endforeach; ?>
+                  <?php if ($d === $today && $nowMin >= $gridStart && $nowMin < $gridEnd): ?>
+                    <div class="cal-now" style="top:<?= round(($nowMin - $gridStart) / 60 * $hourPx, 1) ?>px"></div>
+                  <?php endif; ?>
+                </div>
+              <?php endfor; ?>
+            </div>
           </div>
-        <?php endfor; ?>
+        </div>
+        <div class="cal-key">
+          <?php foreach (['pending', 'confirmed', 'arrived', 'in_treatment', 'completed'] as $k): ?>
+            <span><i class="st-<?= $k ?>"></i><?= APPOINTMENT_STATUSES[$k] ?></span>
+          <?php endforeach; ?>
+          <span class="muted">Click an empty hour to book it.</span>
+        </div>
       </div>
     <?php endif; ?>
     <?php if ($history): ?>
@@ -249,11 +331,13 @@ layout_start('Appointments', 'appointments', [
         <summary>No-shows and cancellations (<?= count($history) ?>)</summary>
         <ul class="kv">
           <?php foreach ($history as $a):
-              $slotStart = max(strtotime($a['starts_at']), (int) (floor(time() / 60) + 1) * 60);
+              // Bookings go in 5-minute steps, so the released slot starts on the next 5-minute mark.
+              $slotStart = max((int) ceil(strtotime($a['starts_at']) / 300) * 300, (int) (floor(time() / 300) + 1) * 300);
               $slotEnd = strtotime($a['starts_at']) + (int) $a['duration_min'] * 60;
               $remaining = (int) (($slotEnd - $slotStart) / 60);
               $slotDate = date('Y-m-d', $slotStart);
               $fitsClinicHours = $slotStart >= strtotime($slotDate . ' ' . config('clinic.opens'))
+                  && $slotStart <= strtotime($slotDate . ' ' . config('clinic.last_start', config('clinic.closes')))
                   && $slotEnd <= strtotime($slotDate . ' ' . config('clinic.closes'));
               $hasOverlap = false;
               if ($a['status'] === 'no_show' && $remaining >= 10 && $fitsClinicHours

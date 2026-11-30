@@ -19,12 +19,13 @@ return [
         'chairs'   => 1,
         'opens'    => '09:00',
         'closes'   => '17:00',
+        'last_start' => '16:00', // latest time an appointment can be booked to start
     ],
 
     'timezone' => 'Asia/Manila',
 
     'security' => [
-        'idle_minutes' => 30,    // sign out after this long without activity (0 = never)
+        'idle_minutes' => 0,     // sign out after this long without activity (0 = never)
         'force_https'  => false, // true once HTTPS is set up: plain http:// requests get redirected
         'debug'        => false, // true shows PHP errors on screen; keep false on the clinic machine
     ],

@@ -31,7 +31,17 @@ function theme_head(): string
         . "document.documentElement.setAttribute('data-theme',d?'dark':'light');"
         . "try{if(localStorage.getItem('welldent-sidebar')==='collapsed')document.documentElement.setAttribute('data-sidebar','collapsed')}catch(e){}})()</script>\n"
         . '<link rel="stylesheet" href="' . url('assets/css/app.css?v=' . filemtime(APP_ROOT . '/assets/css/app.css')) . '">'
-        . '<link rel="stylesheet" href="' . url('assets/css/branding.css?v=' . filemtime(APP_ROOT . '/assets/css/branding.css')) . '">';
+        . '<link rel="stylesheet" href="' . url('assets/css/branding.css?v=' . filemtime(APP_ROOT . '/assets/css/branding.css')) . '">'
+        . favicon_links();
+}
+
+/** Circular clinic favicon for browser tabs, bookmarks and phone home screens. */
+function favicon_links(): string
+{
+    $v = '?v=' . filemtime(APP_ROOT . '/assets/img/favicon.ico');
+    return "\n" . '<link rel="icon" href="' . url('assets/img/favicon.ico' . $v) . '" sizes="16x16 32x32 48x48">'
+        . '<link rel="icon" type="image/png" href="' . url('assets/img/favicon-192.png' . $v) . '" sizes="192x192">'
+        . '<link rel="apple-touch-icon" href="' . url('assets/img/apple-touch-icon.png' . $v) . '">';
 }
 
 /** Current chair state for the sidebar card. */

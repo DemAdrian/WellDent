@@ -28,6 +28,9 @@ const PATIENT_TEXT_FIELDS = [
     'care_type' => ['Care type', 20], 'notes' => ['Notes', 5000], 'consent_date' => ['Consent date', 10],
 ];
 $yesNoFields = array_merge(array_keys(MEDICAL_YES_NO), array_keys(WOMEN_YES_NO));
+// Optional fields that start as "N/A" until the staff type an answer.
+const NA_DEFAULT_FIELDS = ['nickname', 'religion', 'occupation', 'referred_by', 'previous_dentist',
+    'physician_specialty', 'physician_address', 'physician_phone'];
 
 $values = [];
 foreach (array_keys(PATIENT_TEXT_FIELDS) as $f) {
@@ -43,6 +46,9 @@ $values['consent_signed'] = (int) ($patient['consent_signed'] ?? 0);
 // Records made before names were split: start from a best guess the staff can correct.
 if ($patient && $values['first_name'] === '' && $values['last_name'] === '') {
     $values = array_merge($values, split_full_name($patient['full_name']));
+}
+foreach (NA_DEFAULT_FIELDS as $f) {
+    if ($values[$f] === '') $values[$f] = 'N/A';
 }
 
 /** A record is complete once the patient details, medical history answers and consent are in. */
@@ -68,9 +74,14 @@ if (is_post()) {
     foreach ($yesNoFields as $f) {
         $values[$f] = in_array(input($f), ['0', '1'], true) ? input($f) : '';
     }
-    $picked = fn(string $name, array $options) => array_values(array_intersect(array_keys($options), (array) ($_POST[$name] ?? [])));
-    $values['allergy_list'] = $picked('allergy_list', ALLERGY_OPTIONS);
-    $values['medical_conditions'] = $picked('medical_conditions', MEDICAL_CONDITIONS);
+    // "N/A" only stands when nothing else in the question is ticked or written.
+    $picked = function (string $name, array $options, string $other) {
+        $keys = array_values(array_intersect(array_keys($options + [NA_OPTION => '']), (array) ($_POST[$name] ?? [])));
+        $real = array_values(array_diff($keys, [NA_OPTION]));
+        return $real || input($other) !== '' ? $real : $keys;
+    };
+    $values['allergy_list'] = $picked('allergy_list', ALLERGY_OPTIONS, 'allergies');
+    $values['medical_conditions'] = $picked('medical_conditions', MEDICAL_CONDITIONS, 'conditions');
     $values['care_type'] = $values['care_type'] ?: 'New patient';
     $values['consent_signed'] = isset($_POST['consent_signed']) ? 1 : 0;
     if ($values['consent_signed'] && $values['consent_date'] === '') {
@@ -164,8 +175,10 @@ $yesNo = function (string $name, string $label) use ($values): string {
 };
 $checks = function (string $name, array $options, string $class) use ($values): string {
     $out = '<div class="' . $class . '">';
-    foreach ($options as $key => $label) {
-        $out .= '<label class="check-chip"><input type="checkbox" name="' . $name . '[]" value="' . $key . '"' . (in_array($key, $values[$name], true) ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
+    foreach ($options + [NA_OPTION => 'N/A'] as $key => $label) {
+        $out .= '<label class="check-chip' . ($key === NA_OPTION ? ' check-chip-na' : '') . '"><input type="checkbox" name="' . $name . '[]" value="' . $key . '"'
+            . ($key === NA_OPTION ? ' data-na-option' : '')
+            . (in_array($key, $values[$name], true) ? ' checked' : '') . '><span>' . e($label) . '</span></label>';
     }
     return $out . '</div>';
 };
@@ -216,11 +229,11 @@ layout_start($patient ? 'Edit patient' : 'Add patient', 'patients', [
       </section>
 
       <section class="card form-card">
-        <h2 class="form-card-title">Dental history</h2>
+        <h2 class="form-card-title">Dental history <span class="muted small" style="font-weight:500">(optional)</span></h2>
         <div class="form-grid">
           <?= $field('previous_dentist', 'Previous dentist', 'text', '', false, 'span-2') ?>
           <?= $field('last_dental_visit', 'Last dental visit', 'text', 'e.g. March 2025') ?>
-          <?= $area('dental_history', 'Other dental history (optional)', 'Previous treatments, orthodontics, concerns', 'span-all') ?>
+          <?= $area('dental_history', 'Other dental history', 'Previous treatments, orthodontics, concerns', 'span-all') ?>
         </div>
       </section>
 

@@ -173,11 +173,11 @@ layout_start('Settings', 'settings', ['subtitle' => $admin ? 'Clinic users, proc
       <tbody>
         <?php foreach ($users as $i => $u): ?>
           <tr>
-            <td><div class="who"><?= avatar($u['name'], $i) ?><span><strong><?= e($u['name']) ?></strong><small><?= e($u['username']) ?><?= $u['email'] ? ' · ' . e($u['email']) : '' ?></small></span></div></td>
+            <td><div class="who"><?= avatar($u['name'], $i) ?><span><strong><?= e($u['name']) ?></strong><small><?= e($u['username']) ?></small></span></div></td>
             <td data-label="Role"><?= e(ROLE_LABELS[$u['role']]) ?></td>
-            <td data-label="Last sign-in"><?= $u['last_login_at'] ? e(fmt_date($u['last_login_at'], 'M j, g:i A')) : '<span class="muted">Never</span>' ?></td>
+            <td data-label="Last sign-in"><?= $u['last_login_at'] ? e(fmt_date($u['last_login_at'], 'M j, Y')) . '<small class="sign-in-time">' . e(fmt_date($u['last_login_at'], 'g:i A')) . '</small>' : '<span class="muted">Never</span>' ?></td>
             <td data-label="Status"><?= $u['is_active'] ? pill('active') : pill('cancelled', 'Disabled') ?></td>
-            <td class="num" style="white-space:nowrap">
+            <td class="num user-actions">
               <button class="link-btn" data-open="#reset-dialog" data-fill='<?= e(json_encode(['id' => $u['id'], 'reset_name' => $u['name']])) ?>'>Reset password</button> ·
               <button class="link-btn" data-open="#email-dialog" data-fill='<?= e(json_encode(['id' => $u['id'], 'email' => (string) $u['email'], 'email_name' => $u['name']])) ?>'>Email</button>
               <?php if ((int) $u['id'] !== (int) $me['id']): ?> ·

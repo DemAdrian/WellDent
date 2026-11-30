@@ -15,7 +15,7 @@ function current_user(): ?array
         $user = null;
         if (!empty($_SESSION['user_id'])) {
             $row = q_row('SELECT id, name, username, role, password_hash FROM users WHERE id = ? AND is_active = 1', [$_SESSION['user_id']]);
-            $idle = (int) config('security.idle_minutes', 30) * 60;
+            $idle = (int) config('security.idle_minutes', 0) * 60;
             if (!$row) {
                 end_user_session();
             } elseif ($idle > 0 && time() - (int) ($_SESSION['last_seen'] ?? 0) > $idle) {

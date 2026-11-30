@@ -558,6 +558,179 @@
     });
   }
 
+  // ---------- time picker: hour / minute / AM-PM columns, minutes in the input's step ----------
+  var CLOCK_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+
+  function enhanceTime(input) {
+    if (input.dataset.enhanced) return;
+    input.dataset.enhanced = '1';
+    var stepMin = Math.max(1, Math.round((parseInt(input.step, 10) || 60) / 60));
+    var uid = 'tp' + (++dropdownCount);
+    var wrap = document.createElement('span');
+    wrap.className = 'dp tp';
+    input.parentNode.insertBefore(wrap, input);
+
+    // A button shows the time; the real value lives in a hidden field with the same name.
+    var field = document.createElement('button');
+    field.type = 'button';
+    field.className = 'tp-field';
+    field.id = input.id;
+    field.setAttribute('aria-haspopup', 'dialog');
+    field.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('id');
+    input.type = 'hidden';
+    wrap.appendChild(input);
+    wrap.appendChild(field);
+
+    var icon = document.createElement('span');
+    icon.className = 'dp-toggle';
+    icon.innerHTML = CLOCK_ICON;
+    wrap.appendChild(icon);
+
+    var pop = document.createElement('div');
+    pop.className = 'dp-pop tp-pop';
+    pop.id = uid + '-pop';
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', 'Choose time');
+    pop.hidden = true;
+    wrap.appendChild(pop);
+    field.setAttribute('aria-controls', pop.id);
+
+    // Allowed range from min/max (e.g. 09:00–16:00), in minutes after midnight.
+    var toMin = function (s) { var m = /^(\d{2}):(\d{2})/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
+    var lo = toMin(input.min), hi = toMin(input.max);
+    if (lo === null) lo = 0;
+    if (hi === null) hi = 23 * 60 + 59;
+    var hourLabel = function (h) { return (h % 12 || 12) + ' ' + (h < 12 ? 'AM' : 'PM'); };
+
+    function parts() {
+      var t = toMin(input.value);
+      return t === null ? null : { h: Math.floor(t / 60), m: t % 60 };
+    }
+    function text(p) { return (p.h % 12 || 12) + ':' + pad2(p.m) + ' ' + (p.h < 12 ? 'AM' : 'PM'); }
+    function label() {
+      var p = parts();
+      field.textContent = p ? text(p) : 'Select time';
+      field.classList.toggle('is-empty', !p);
+    }
+    function set(p) {
+      var v = pad2(p.h) + ':' + pad2(p.m);
+      if (v === input.value) return;
+      input.value = v;
+      label();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    var inRange = function (h, m) { var t = h * 60 + m; return t >= lo && t <= hi; };
+    function render() {
+      var p = parts();
+      var col = function (title, items) {
+        var html = '<div class="tp-col" role="listbox" aria-label="' + title + '"><span class="tp-col-title">' + title + '</span>';
+        items.forEach(function (it) {
+          html += '<button type="button" role="option" class="tp-opt' + (it.on ? ' is-selected' : '') + '" data-' + it.kind + '="' + it.val + '"'
+            + (it.on ? ' aria-selected="true"' : '') + (it.off ? ' disabled' : '') + '>' + it.text + '</button>';
+        });
+        return html + '</div>';
+      };
+      var hours = [], mins = [];
+      for (var h = Math.floor(lo / 60); h <= Math.floor(hi / 60); h++) hours.push({ kind: 'h', val: h, text: hourLabel(h), on: p && p.h === h });
+      for (var m = 0; m < 60; m += stepMin) {
+        mins.push({ kind: 'm', val: m, text: pad2(m), on: p && p.m === m, off: p && !inRange(p.h, m) });
+      }
+      // An existing booking at an off-step minute still shows its own minute.
+      if (p && p.m % stepMin) mins.push({ kind: 'm', val: p.m, text: pad2(p.m), on: true });
+      pop.innerHTML = '<div class="tp-cols">' + col('Hour', hours) + col('Min', mins) + '</div>'
+        + '<div class="dp-foot"><span class="muted small">' + (p ? text(p) : hourLabel(Math.floor(lo / 60)) + ' – ' + text({ h: Math.floor(hi / 60), m: hi % 60 })) + '</span>'
+        + '<button type="button" class="dp-link dp-today" data-action="done">Done</button></div>';
+    }
+    function scrollToSelected() {
+      pop.querySelectorAll('.tp-col').forEach(function (c) {
+        var sel = c.querySelector('.is-selected');
+        if (sel) c.scrollTop = sel.offsetTop - c.clientHeight / 2 + sel.offsetHeight / 2;
+      });
+    }
+    function place() {
+      var r = field.getBoundingClientRect();
+      var margin = 12, gap = 6, vh = window.innerHeight;
+      var w = pop.offsetWidth || 260, h = pop.offsetHeight || 320;
+      var below = vh - r.bottom - gap - margin, above = r.top - gap - margin;
+      var up = below < h && above > below;
+      var top = up ? r.top - gap - h : r.bottom + gap;
+      pop.style.top = Math.max(margin, Math.min(top, vh - h - margin)) + 'px';
+      pop.style.left = Math.max(margin, Math.min(r.left, window.innerWidth - w - margin)) + 'px';
+      pop.classList.toggle('dp-up', up);
+    }
+    function open() {
+      if (!pop.hidden) return;
+      if (openDropdown) openDropdown.close();
+      pop.hidden = false;
+      wrap.classList.add('dp-open');
+      field.setAttribute('aria-expanded', 'true');
+      render();
+      place();
+      scrollToSelected();
+      openDropdown = { close: close, wrap: wrap };
+    }
+    function close(refocus) {
+      if (pop.hidden) return;
+      pop.hidden = true;
+      wrap.classList.remove('dp-open');
+      field.setAttribute('aria-expanded', 'false');
+      if (openDropdown && openDropdown.wrap === wrap) openDropdown = null;
+      if (refocus) field.focus();
+    }
+
+    field.addEventListener('click', function () { pop.hidden ? open() : close(true); });
+    pop.addEventListener('mousedown', function (e) { if (e.target.closest('button')) e.preventDefault(); });
+    pop.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.action === 'done') { close(true); return; }
+      if (b.disabled) return;
+      // Picking an hour first starts at :00; a minute past the last start time snaps back into range.
+      var p = parts() || { h: Math.floor(lo / 60), m: 0 };
+      if (b.dataset.h) p.h = +b.dataset.h;
+      if (b.dataset.m) p.m = +b.dataset.m;
+      if (!inRange(p.h, p.m)) p.m = p.h * 60 + p.m > hi ? Math.floor((hi % 60) / stepMin) * stepMin : Math.ceil((lo % 60) / stepMin) * stepMin;
+      set(p);
+      var keep = [];
+      pop.querySelectorAll('.tp-col').forEach(function (c) { keep.push(c.scrollTop); });
+      render();
+      pop.querySelectorAll('.tp-col').forEach(function (c, i) { c.scrollTop = keep[i]; });
+    });
+    pop.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+    });
+    wrap.addEventListener('focusout', function (e) {
+      if (!pop.hidden && e.relatedTarget && !wrap.contains(e.relatedTarget)) close(false);
+    });
+    // The hidden field skips the browser's "required" check, so do it here.
+    if (input.required && input.form) {
+      input.form.addEventListener('submit', function (e) {
+        if (input.value) return;
+        e.preventDefault();
+        field.classList.add('is-invalid');
+        field.focus();
+        open();
+      });
+      input.addEventListener('change', function () { field.classList.remove('is-invalid'); });
+    }
+    label();
+  }
+
+  // Time fields with a step (e.g. 5 minutes) get the picker on every device:
+  // phone time pickers ignore the step.
+  document.querySelectorAll('input[type="time"][step]').forEach(enhanceTime);
+  document.addEventListener('mousedown', function (e) {
+    var t = openDropdown && openDropdown.wrap.classList.contains('tp') ? openDropdown : null;
+    if (t && !t.wrap.contains(e.target)) t.close();
+  });
+  document.addEventListener('scroll', function (e) {
+    var t = openDropdown && openDropdown.wrap.classList.contains('tp') ? openDropdown : null;
+    if (t && !(e.target.closest && e.target.closest('.tp-pop'))) t.close();
+  }, true);
+
   if (!window.matchMedia('(pointer: coarse)').matches) {
     document.querySelectorAll('input[type="date"]').forEach(enhanceDate);
     document.querySelectorAll('select').forEach(enhanceSelect);
@@ -570,6 +743,27 @@
     }, true);
     document.addEventListener('close', function () { if (openDropdown) openDropdown.close(); }, true); // a dialog closed
   }
+
+  // "Show N more" button under a table: reveals the hidden rows above it.
+  document.querySelectorAll('.activity-more button[aria-controls]').forEach(function (btn) {
+    var rows = document.getElementById(btn.getAttribute('aria-controls'));
+    if (!rows) return;
+    btn.addEventListener('click', function () {
+      var show = rows.hidden;
+      rows.hidden = !show;
+      btn.setAttribute('aria-expanded', String(show));
+      btn.textContent = show ? btn.dataset.less : btn.dataset.more;
+      if (!show) btn.closest('.card').scrollIntoView({ block: 'nearest' });
+    });
+  });
+
+  // Fields pre-filled with "N/A": clicking in selects it, so typing replaces it.
+  document.addEventListener('focusin', function (e) {
+    var el = e.target;
+    if (el.matches && el.matches('input[type="text"], input[type="tel"]') && el.value === 'N/A') {
+      setTimeout(function () { el.select(); }, 0);
+    }
+  });
 
   // Collapsed sections marked data-print-open still print in full.
   window.addEventListener('beforeprint', function () {
@@ -749,5 +943,15 @@
     form.addEventListener('input', update);
     form.addEventListener('change', update);
     update();
+
+    // Questions 8 and 12: "N/A" and the other choices rule each other out.
+    form.addEventListener('change', function (e) {
+      var box = e.target;
+      if (box.type !== 'checkbox' || !box.closest('.check-grid') || !box.checked) return;
+      var group = box.closest('.check-grid');
+      group.querySelectorAll('input[type="checkbox"]').forEach(function (other) {
+        if (other !== box && (box.hasAttribute('data-na-option') || other.hasAttribute('data-na-option'))) other.checked = false;
+      });
+    });
   }
 })();

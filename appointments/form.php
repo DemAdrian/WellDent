@@ -90,7 +90,12 @@ if ($appt && is_post() && input('action') === 'add_progress') {
     if (!$patientStatus || ($patientStatus === 'archived' && (
         !$appt || (int) $appt['patient_id'] !== (int) $values['patient_id'] || !in_array($values['status'], NON_BLOCKING_STATUSES, true)
     ))) $errors[] = 'Choose an active patient.';
-    if (!valid_date($values['date']) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $values['time'])) $errors[] = 'Enter a valid date and time.';
+    if (!valid_date($values['date']) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $values['time'])) {
+        $errors[] = 'Enter a valid date and time.';
+    } elseif ((int) substr($values['time'], 3, 2) % 5 !== 0
+        && !($appt && $values['time'] === substr($appt['starts_at'], 11, 5))) { // older bookings keep their exact time
+        $errors[] = 'Pick a time in 5-minute steps, e.g. 10:05.';
+    }
     if ($duration < 10 || $duration > 480) $errors[] = 'Duration must be between 10 and 480 minutes.';
     if ($values['procedure_name'] === '') $errors[] = 'Enter the procedure.';
     if (!isset(APPOINTMENT_STATUSES[$values['status']])) $errors[] = 'Choose a valid status.';
@@ -108,9 +113,12 @@ if ($appt && is_post() && input('action') === 'add_progress') {
         $endTs = $startTs + $duration * 60;
         $opens = strtotime($values['date'] . ' ' . config('clinic.opens'));
         $closes = strtotime($values['date'] . ' ' . config('clinic.closes'));
+        $lastStart = strtotime($values['date'] . ' ' . config('clinic.last_start', config('clinic.closes')));
         if ($startTs === false || $startTs < time()) {
             $errors[] = 'That time has already passed. Pick a time later than now.';
-        } elseif ($startTs < $opens || $endTs > $closes) {
+        } elseif ($startTs < $opens || $startTs > $lastStart) {
+            $errors[] = 'Appointments can start from ' . fmt_time(config('clinic.opens')) . ' to ' . date('g:i A', $lastStart) . '.';
+        } elseif ($endTs > $closes) {
             $errors[] = 'The clinic is open ' . fmt_time(config('clinic.opens')) . '–' . fmt_time(config('clinic.closes'))
                 . '. This appointment would run ' . date('g:i A', $startTs) . '–' . date('g:i A', $endTs) . '.';
         }
@@ -230,22 +238,19 @@ layout_start($appt ? 'Appointment details' : ($rebook ? 'Rebook appointment' : '
         <select id="status" name="status"><?php foreach (APPOINTMENT_STATUSES as $k => $lbl): ?><option value="<?= $k ?>"<?= selected($k, $values['status']) ?>><?= $lbl ?></option><?php endforeach; ?></select>
       </div>
       <div class="field"><label for="date">Date *</label><input type="date" id="date" name="date" value="<?= e($values['date']) ?>" required></div>
-      <div class="field"><label for="time">Time *</label><input type="time" id="time" name="time" value="<?= e($values['time']) ?>" required></div>
+      <div class="field"><label for="time">Time *</label><input type="time" id="time" name="time" value="<?= e($values['time']) ?>" step="300" min="<?= e(config('clinic.opens')) ?>" max="<?= e(config('clinic.last_start', config('clinic.closes'))) ?>" required></div>
       <div class="field"><label for="duration_min">Duration</label>
         <select id="duration_min" name="duration_min">
           <?php $durations = array_unique([15, 30, 45, 60, 90, 120, 180, (int) $values['duration_min']]); sort($durations); ?>
           <?php foreach ($durations as $m): ?><option value="<?= $m ?>"<?= selected($m, $values['duration_min']) ?>><?= $m ?> min</option><?php endforeach; ?>
         </select>
       </div>
-      <div class="field"><label for="procedure_name">Procedure *</label>
+      <div class="field span-2"><label for="procedure_name">Procedure *</label>
         <input type="text" id="procedure_name" name="procedure_name" value="<?= e($values['procedure_name']) ?>" list="procedures" maxlength="120" required>
         <?= procedure_datalist('procedures') ?>
       </div>
-      <div class="field"><label for="dentist_id">Dentist</label>
-        <select id="dentist_id" name="dentist_id"><option value="">—</option>
-          <?php foreach ($dentists as $d): ?><option value="<?= $d['id'] ?>"<?= selected($d['id'], $values['dentist_id']) ?>><?= e($d['name']) ?></option><?php endforeach; ?>
-        </select>
-      </div>
+      <?php // The clinic has one dentist, so there's no picker; keep whatever an older appointment already had. ?>
+      <input type="hidden" name="dentist_id" value="<?= e((string) $values['dentist_id']) ?>">
       <?php if (config('clinic.chairs') > 1): ?>
         <div class="field"><label for="chair">Chair</label>
           <select id="chair" name="chair"><?php for ($c = 1; $c <= config('clinic.chairs'); $c++): ?><option value="<?= $c ?>"<?= selected($c, $values['chair']) ?>>Chair <?= $c ?></option><?php endfor; ?></select>

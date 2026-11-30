@@ -106,7 +106,7 @@ layout_start('Inventory', 'inventory', [
   <div class="row">
     <a class="btn<?= $filter !== 'low' ? ' is-on' : '' ?>" href="<?= url('inventory/') ?>">All items</a>
     <a class="btn<?= $filter === 'low' ? ' is-on' : '' ?>" href="<?= url('inventory/') ?>?filter=low">Low stock</a>
-    <button class="btn" data-open="#item-dialog" data-fill='{"id":"","name":"","category":"","unit":"pcs","quantity":"0","min_quantity":"0","supplier":"","dialog_title":"Add item"}'>+ Add item</button>
+    <button class="btn" data-open="#item-dialog" data-fill='{"id":"","name":"","category":"","unit":"pcs","quantity":"0","min_quantity":"0","supplier":"N/A","dialog_title":"Add item"}'>+ Add item</button>
   </div>
 </div>
 
@@ -117,14 +117,14 @@ layout_start('Inventory', 'inventory', [
       <tbody>
         <?php foreach ($items as $it): $level = stock_level($it); ?>
           <tr>
-            <td><strong><?= e($it['name']) ?></strong><?= $it['supplier'] ? '<br><small class="muted">' . e($it['supplier']) . '</small>' : '' ?></td>
+            <td><strong><?= e($it['name']) ?></strong><?= $it['supplier'] && $it['supplier'] !== 'N/A' ? '<br><small class="muted">' . e($it['supplier']) . '</small>' : '' ?></td>
             <td data-label="Category"><?= e($it['category'] ?: '—') ?></td>
             <td class="num" data-label="On hand"><?= (int) $it['quantity'] ?> <?= e($it['unit']) ?></td>
             <td class="num" data-label="Minimum"><?= (int) $it['min_quantity'] ?></td>
             <td data-label="Status"><?= pill($level, ['ok' => 'In stock', 'low' => 'Low', 'critical' => 'Critical'][$level]) ?></td>
             <td class="num" style="white-space:nowrap">
-              <button class="link-btn" data-open="#stock-dialog" data-fill='<?= e(json_encode(['item_id' => $it['id'], 'type' => 'in'])) ?>'>Stock</button> ·
-              <button class="link-btn" data-open="#item-dialog" data-fill='<?= e(json_encode(array_intersect_key($it, array_flip(['id', 'name', 'category', 'unit', 'quantity', 'min_quantity', 'supplier'])) + ['dialog_title' => 'Edit item'])) ?>'>Edit</button>
+              <button class="link-btn" data-open="#stock-dialog" data-fill='<?= e(json_encode(['item_id' => $it['id'], 'type' => 'in', 'reason' => 'N/A'])) ?>'>Stock</button> ·
+              <button class="link-btn" data-open="#item-dialog" data-fill='<?= e(json_encode(['supplier' => $it['supplier'] ?: 'N/A'] + array_intersect_key($it, array_flip(['id', 'name', 'category', 'unit', 'quantity', 'min_quantity', 'supplier'])) + ['dialog_title' => 'Edit item'])) ?>'>Edit</button>
             </td>
           </tr>
         <?php endforeach; ?>
@@ -140,7 +140,7 @@ layout_start('Inventory', 'inventory', [
       <?php foreach ($moves as $m): ?>
         <li>
           <b class="<?= $m['type'] === 'in' ? 'amount-paid' : 'amount-due' ?>"><?= $m['type'] === 'in' ? '+' : '−' ?><?= (int) $m['quantity'] ?></b>
-          <?= e($m['unit']) ?> <?= e($m['name']) ?><?= $m['reason'] ? ' · ' . e($m['reason']) : '' ?>
+          <?= e($m['unit']) ?> <?= e($m['name']) ?><?= $m['reason'] && $m['reason'] !== 'N/A' ? ' · ' . e($m['reason']) : '' ?>
           <br><small class="muted"><?= e(fmt_date($m['created_at'], 'M j, g:i A')) ?> · <?= e($m['user_name'] ?? '—') ?></small>
         </li>
       <?php endforeach; ?>
@@ -160,7 +160,7 @@ layout_start('Inventory', 'inventory', [
       <div class="field spacer"><label for="s-type">Movement</label><select id="s-type" name="type"><option value="in">Stock in (received)</option><option value="out">Stock out (used)</option></select></div>
       <div class="field spacer"><label for="s-qty">Quantity</label><input type="number" id="s-qty" name="quantity" min="1" max="<?= MAX_QUANTITY ?>" required></div>
     </div>
-    <div class="field"><label for="s-reason">Reason</label><input type="text" id="s-reason" name="reason" maxlength="160" placeholder="Supplier delivery, used in procedure…"></div>
+    <div class="field"><label for="s-reason">Reason</label><input type="text" id="s-reason" name="reason" maxlength="160" value="N/A" placeholder="Supplier delivery, used in procedure…"></div>
     <div><button class="btn btn-primary" type="submit">Save</button></div>
   </form>
 </dialog>

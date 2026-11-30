@@ -20,6 +20,9 @@ const WOMEN_YES_NO = [
     'birth_control' => 'Are you taking birth control pills?',
 ];
 
+/** Stored in allergy_list / medical_conditions when questions 8 and 12 are answered "N/A". */
+const NA_OPTION = 'na';
+
 /** Question 8. "Others" is written in the allergies field. */
 const ALLERGY_OPTIONS = [
     'local_anesthetic' => 'Local Anesthetic',

@@ -544,7 +544,8 @@ layout_start($patient['full_name'], 'patients', ['subtitle' => $patient['care_ty
             'Physician' => trim($p['physician_name'] . ($p['physician_specialty'] ? ' · ' . $p['physician_specialty'] : '')),
             'Physician’s office' => trim($p['physician_address'] . ($p['physician_phone'] ? ' · ' . $p['physician_phone'] : ''), ' ·'),
             'Blood type' => $p['blood_type'], 'Blood pressure' => $p['blood_pressure'],
-            'Allergies' => implode(', ', $allergyAll), 'Conditions' => implode(', ', $conditionAll),
+            'Allergies' => $allergyAll ? implode(', ', $allergyAll) : (in_array(NA_OPTION, explode(',', (string) $p['allergy_list']), true) ? 'N/A' : ''),
+            'Conditions' => $conditionAll ? implode(', ', $conditionAll) : (in_array(NA_OPTION, explode(',', (string) $p['medical_conditions']), true) ? 'N/A' : ''),
         ],
     ];
     $answers = [];
