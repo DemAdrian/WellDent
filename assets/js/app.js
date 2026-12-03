@@ -744,6 +744,86 @@
     document.addEventListener('close', function () { if (openDropdown) openDropdown.close(); }, true); // a dialog closed
   }
 
+  // ---------- website requests inbox (dashboard bell) ----------
+  document.querySelectorAll('[data-inbox]').forEach(function (box) {
+    var endpoint = box.dataset.inbox;
+    var bell = box.querySelector('.inbox-bell');
+    var badge = box.querySelector('.inbox-badge');
+    var pop = box.querySelector('.inbox-pop');
+    var content = box.querySelector('.inbox-content');
+    var csrf = (document.querySelector('input[name="_csrf"]') || {}).value || '';
+    var baseLabel = 'Website requests';
+
+    function setUnread(n) {
+      n = +n || 0;
+      badge.hidden = n === 0;
+      badge.textContent = n > 9 ? '9+' : n;
+      bell.setAttribute('aria-label', baseLabel + (n ? ' (' + n + ' new)' : ''));
+      bell.classList.toggle('has-new', n > 0);
+    }
+    function load(refresh) {
+      return fetch(endpoint + (refresh ? '?refresh=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          setUnread(data.unread);
+          if (!pop.hidden || refresh) {
+            content.innerHTML = data.html;
+            content.querySelectorAll('[data-back]').forEach(function (i) { i.value = location.pathname + location.search; });
+          }
+          return data;
+        })
+        .catch(function () {
+          if (!pop.hidden) content.innerHTML = '<p class="inbox-note inbox-note-error">Could not load requests. Check that WellDent is running.</p>';
+        });
+    }
+    function open() {
+      if (openDropdown) openDropdown.close();
+      pop.hidden = false;
+      bell.setAttribute('aria-expanded', 'true');
+      load(false);
+    }
+    function close() {
+      pop.hidden = true;
+      bell.setAttribute('aria-expanded', 'false');
+    }
+
+    bell.addEventListener('click', function () { pop.hidden ? open() : close(); });
+    box.querySelector('[data-inbox-refresh]').addEventListener('click', function () {
+      content.innerHTML = '<p class="inbox-empty">Checking the website…</p>';
+      load(true);
+    });
+    document.addEventListener('mousedown', function (e) { if (!pop.hidden && !box.contains(e.target)) close(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !pop.hidden) { close(); bell.focus(); } });
+
+    // Expanding a request shows its details and marks it as opened.
+    content.addEventListener('click', function (e) {
+      var row = e.target.closest('.inbox-row');
+      if (!row) return;
+      var item = row.closest('.inbox-item');
+      var body = item.querySelector('.inbox-body');
+      var show = body.hidden;
+      body.hidden = !show;
+      row.setAttribute('aria-expanded', String(show));
+      item.classList.toggle('is-open', show);
+      if (show && item.classList.contains('is-unread')) {
+        item.classList.remove('is-unread');
+        var token = (content.querySelector('input[name="_csrf"]') || {}).value || csrf;
+        var form = new FormData();
+        form.append('_csrf', token);
+        form.append('action', 'open');
+        form.append('id', item.dataset.id);
+        fetch(endpoint, { method: 'POST', body: form, credentials: 'same-origin' })
+          .then(function (r) { return r.json(); })
+          .then(function (data) { setUnread(data.unread); })
+          .catch(function () {});
+      }
+    });
+
+    // Check the website now, then every minute while the dashboard is open.
+    load(false);
+    setInterval(function () { if (!document.hidden) load(false); }, 60000);
+  });
+
   // "Show N more" button under a table: reveals the hidden rows above it.
   document.querySelectorAll('.activity-more button[aria-controls]').forEach(function (btn) {
     var rows = document.getElementById(btn.getAttribute('aria-controls'));

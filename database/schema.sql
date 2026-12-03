@@ -298,3 +298,24 @@ CREATE TABLE IF NOT EXISTS login_attempts (
     INDEX idx_attempts_user (username, attempted_at),
     INDEX idx_attempts_ip (ip, attempted_at)
 ) ENGINE=InnoDB;
+
+-- Appointment requests from the clinic website (copied from Supabase by includes/web_requests.php).
+CREATE TABLE web_requests (
+    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    remote_id       VARCHAR(64)  NOT NULL,
+    full_name       VARCHAR(150) NOT NULL,
+    phone           VARCHAR(30)  NULL,
+    email           VARCHAR(150) NULL,
+    service         VARCHAR(120) NULL,
+    notes           TEXT         NULL,
+    preferred_start DATETIME     NULL,
+    submitted_at    DATETIME     NULL,
+    received_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    opened_at       DATETIME     NULL,
+    status          ENUM('new','approved','dismissed') NOT NULL DEFAULT 'new',
+    appointment_id  INT UNSIGNED NULL,
+    handled_by      INT UNSIGNED NULL,
+    handled_at      DATETIME     NULL,
+    UNIQUE KEY uq_web_requests_remote (remote_id),
+    KEY idx_web_requests_status (status, received_at)
+) ENGINE=InnoDB;

@@ -36,6 +36,15 @@ return [
         'template'  => 'Hi {first_name}, this is {clinic} reminding you of your appointment on {date} at {time}. Please call us if you need to reschedule.',
     ],
 
+    // Appointment requests from the clinic website (welldent-web.netlify.app), stored in Supabase.
+    'web_requests' => [
+        'site_url'     => 'https://welldent-web.netlify.app/', // the clinic website, linked in confirmation emails
+        'supabase_url' => 'https://ozdpvgcdzfcsvrlumkwz.supabase.co',
+        'secret_key'   => '',                // Supabase secret key: put it in config.local.php, never here
+        'table'        => 'online_appointments', // the table the website's /api/book saves into
+        'sync_seconds' => 60,                // check for new requests at most this often
+    ],
+
     'email' => [
         // 'log' writes messages to storage/outbox.log instead of sending them; 'smtp' sends them.
         'driver'     => 'log',

@@ -89,8 +89,17 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good
 $nameParts = preg_split('/\s+/', preg_replace('/^Dr\.?\s+/i', '', $user['name']));
 $name = $user['role'] === 'dentist' ? 'Dr. ' . end($nameParts) : $nameParts[0];
 
+$unreadRequests = web_requests_unread();
 layout_start("$greeting, $name", 'dashboard', [
     'subtitle' => $date->format('l, F j, Y'),
+    'action'   => '<div class="inbox" data-inbox="' . e(url('web-requests/')) . '">'
+        . '<button type="button" class="inbox-bell" aria-haspopup="dialog" aria-expanded="false" aria-controls="inbox-pop" aria-label="Website requests'
+        . ($unreadRequests ? " ($unreadRequests new)" : '') . '">'
+        . '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 20a1.9 1.9 0 0 0 3.4 0"/></svg>'
+        . '<span class="inbox-badge"' . ($unreadRequests ? '' : ' hidden') . '>' . ($unreadRequests > 9 ? '9+' : $unreadRequests) . '</span></button>'
+        . '<div class="inbox-pop" id="inbox-pop" role="dialog" aria-label="Website requests" hidden>'
+        . '<div class="inbox-head"><h2>Website requests</h2><button type="button" class="link-btn" data-inbox-refresh>Refresh</button></div>'
+        . '<div class="inbox-content"><p class="inbox-empty">Loading…</p></div></div></div>',
 ]);
 ?>
 <section class="dashboard-overview">

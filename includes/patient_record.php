@@ -76,6 +76,23 @@ function ensure_patient_record_columns(PDO $pdo, array $have): void
     }
 }
 
+/**
+ * A record is complete once the patient details, medical history answers and consent are in.
+ * $v holds the values as strings ('' for blank; yes/no answers as '0' or '1').
+ */
+function chart_complete(array $v): bool
+{
+    foreach (['first_name', 'last_name', 'birth_date', 'sex', 'phone', 'address'] as $f) {
+        if ((string) ($v[$f] ?? '') === '') return false;
+    }
+    $questions = array_keys(MEDICAL_YES_NO);
+    if (($v['sex'] ?? '') === 'female') $questions = array_merge($questions, array_keys(WOMEN_YES_NO));
+    foreach ($questions as $f) {
+        if ((string) ($v[$f] ?? '') === '') return false;
+    }
+    return (bool) ($v['consent_signed'] ?? false);
+}
+
 /** "Juan Santos Dela Cruz": first, middle and last name as shown across the app. */
 function compose_full_name(string $first, string $middle, string $last): string
 {

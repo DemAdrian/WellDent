@@ -51,20 +51,6 @@ foreach (NA_DEFAULT_FIELDS as $f) {
     if ($values[$f] === '') $values[$f] = 'N/A';
 }
 
-/** A record is complete once the patient details, medical history answers and consent are in. */
-function chart_complete(array $v): bool
-{
-    foreach (['first_name', 'last_name', 'birth_date', 'sex', 'phone', 'address'] as $f) {
-        if ($v[$f] === '') return false;
-    }
-    $questions = array_keys(MEDICAL_YES_NO);
-    if ($v['sex'] === 'female') $questions = array_merge($questions, array_keys(WOMEN_YES_NO));
-    foreach ($questions as $f) {
-        if ($v[$f] === '') return false;
-    }
-    return (bool) $v['consent_signed'];
-}
-
 $errors = [];
 if (is_post()) {
     verify_csrf();
