@@ -7,7 +7,7 @@ $filter = input('filter');       // '' | 'balance'
 $status = input('status');       // PATIENT_STATUSES key or ''
 $care = input('care');
 $page = max(1, (int) input('page', '1'));
-$perPage = 25;
+$perPage = 10;
 
 $where = [];
 $params = [];
@@ -32,13 +32,14 @@ if ($filter === 'balance') {
 $whereSql = 'WHERE ' . implode(' AND ', $where);
 
 $total = (int) q_val('SELECT COUNT(*) FROM patients p JOIN ' . BALANCES . " b ON b.patient_id = p.id $whereSql", $params);
+$pages = max(1, (int) ceil($total / $perPage));
+$page = min($page, $pages);
 $patients = q_all('SELECT p.*, b.balance, b.charged, u.name AS added_by,
         (SELECT MIN(a.starts_at) FROM appointments a WHERE a.patient_id = p.id AND a.starts_at >= CURDATE()
             AND a.status NOT IN (\'cancelled\',\'no_show\',\'completed\')) AS next_appt
     FROM patients p JOIN ' . BALANCES . " b ON b.patient_id = p.id
     LEFT JOIN users u ON u.id = p.created_by $whereSql
     ORDER BY p.full_name LIMIT $perPage OFFSET " . (($page - 1) * $perPage), $params);
-$pages = max(1, (int) ceil($total / $perPage));
 
 $link = fn(array $changes) => url('patients/') . '?' . http_build_query(array_filter(array_merge(
     ['q' => $search, 'filter' => $filter, 'status' => $status, 'care' => $care], $changes), fn($v) => $v !== '' && $v !== null));
@@ -102,12 +103,9 @@ layout_start('Patients', 'patients', [
     </table>
   </div>
   <?php if ($pages > 1): ?>
-    <div class="row" style="justify-content:space-between;margin-top:16px">
+    <div class="pager-bar">
       <span class="muted small"><?= $total ?> patients · page <?= $page ?> of <?= $pages ?></span>
-      <span class="row">
-        <?php if ($page > 1): ?><a class="btn btn-sm" href="<?= e($link(['page' => $page - 1])) ?>">‹ Previous</a><?php endif; ?>
-        <?php if ($page < $pages): ?><a class="btn btn-sm" href="<?= e($link(['page' => $page + 1])) ?>">Next ›</a><?php endif; ?>
-      </span>
+      <?= pager($page, $pages, fn($p) => $link(['page' => $p > 1 ? $p : null]), 'Patient pages') ?>
     </div>
   <?php endif; ?>
 </section>

@@ -131,7 +131,7 @@ if (is_post()) {
             q("UPDATE $table SET voided_at = NOW(), voided_by = ?, void_reason = ? WHERE id = ?", [$user['id'], $reason, $row['id']]);
             $what = $isTreatment
                 ? $row['procedure_name'] . ($row['tooth_no'] ? ' #' . (int) $row['tooth_no'] : '') . ' ' . money($row['amount']) . ' on ' . fmt_date($row['performed_on'])
-                : PAYMENT_METHODS[$row['method']] . ' payment ' . money($row['amount']) . ' on ' . fmt_date($row['paid_on']) . ($row['reference'] ? ' ref ' . $row['reference'] : '');
+                : payment_method_label($row['method']) . ' payment ' . money($row['amount']) . ' on ' . fmt_date($row['paid_on']) . ($row['reference'] ? ' ref ' . $row['reference'] : '');
             log_activity($action, 'patient', $id, "$what. Reason: $reason");
             flash('success', ($isTreatment ? 'Charge' : 'Payment') . ' voided. It stays in the ledger but no longer counts toward the balance.');
         }
@@ -210,7 +210,7 @@ foreach ($treatments as $t) {
 foreach ($payments as $y) {
     $ledger[] = ['kind' => 'payment', 'id' => (int) $y['id'], 'date' => $y['paid_on'], 'at' => $y['created_at'],
         'charge' => 0.0, 'paid' => (float) $y['amount'],
-        'what' => 'Payment · ' . PAYMENT_METHODS[$y['method']] . ($y['reference'] ? ' · Ref ' . $y['reference'] : ''),
+        'what' => 'Payment · ' . payment_method_label($y['method']) . ($y['reference'] ? ' · Ref ' . $y['reference'] : ''),
         'detail' => implode(' · ', array_filter([$y['notes'], $y['received'] ? 'Received by ' . $y['received'] : null])), 'void' => $voidInfo($y)];
 }
 usort($ledger, fn($a, $b) => [$a['date'], $a['at'], $a['kind'] === 'payment', $a['id']] <=> [$b['date'], $b['at'], $b['kind'] === 'payment', $b['id']]);

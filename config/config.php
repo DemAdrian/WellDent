@@ -19,7 +19,7 @@ return [
         'chairs'   => 1,
         'opens'    => '09:00',
         'closes'   => '17:00',
-        'last_start' => '16:00', // latest time an appointment can be booked to start
+        'last_start' => '15:00', // latest time an appointment can be booked to start (no new patients after 3 PM)
     ],
 
     'timezone' => 'Asia/Manila',

@@ -47,6 +47,12 @@ function upgrade_schema(PDO $pdo): void
     }
     // The paper Patient Information Record's fields.
     ensure_patient_record_columns($pdo, array_keys($columns['patients']));
+    // Metrobank and BPI payments (Maya, card and bank transfer stay for older payments).
+    $methodType = (string) $pdo->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments' AND COLUMN_NAME = 'method'")->fetchColumn();
+    if ($methodType !== '' && !str_contains($methodType, "'bpi'")) {
+        $pdo->exec("ALTER TABLE payments MODIFY method ENUM('metrobank','bpi','cash','gcash','maya','card','bank','other') NOT NULL DEFAULT 'cash'");
+    }
     // SMS reminders were dropped: their rows and the channel column go.
     if (isset($columns['reminders']['channel'])) {
         $pdo->exec("DELETE FROM reminders WHERE channel = 'sms'");

@@ -99,7 +99,9 @@ layout_start("$greeting, $name", 'dashboard', [
         . '<span class="inbox-badge"' . ($unreadRequests ? '' : ' hidden') . '>' . ($unreadRequests > 9 ? '9+' : $unreadRequests) . '</span></button>'
         . '<div class="inbox-pop" id="inbox-pop" role="dialog" aria-label="Website requests" hidden>'
         . '<div class="inbox-head"><h2>Website requests</h2><button type="button" class="link-btn" data-inbox-refresh>Refresh</button></div>'
-        . '<div class="inbox-content"><p class="inbox-empty">Loading…</p></div></div></div>',
+        . '<div class="inbox-content" aria-busy="true"><span class="sr-only">Loading…</span><ul class="inbox-skeleton" aria-hidden="true">'
+        . str_repeat('<li><span class="sk sk-dot"></span><span class="sk-lines"><span class="sk sk-line sk-title"></span><span class="sk sk-line sk-sub"></span></span><span class="sk sk-side"></span></li>', 4)
+        . '</ul></div></div></div>',
 ]);
 ?>
 <section class="dashboard-overview">

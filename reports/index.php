@@ -23,8 +23,14 @@ $stock = q_all("SELECT i.name, i.unit, i.quantity, i.min_quantity,
         COALESCE(SUM(CASE WHEN m.type = 'out' THEN m.quantity END), 0) AS qty_out
     FROM inventory_items i LEFT JOIN stock_movements m ON m.item_id = i.id AND DATE(m.created_at) BETWEEN ? AND ?
     WHERE i.is_active = 1 GROUP BY i.id ORDER BY qty_out DESC, i.name", $range);
-$activity = q_all('SELECT l.*, u.name FROM activity_log l LEFT JOIN users u ON u.id = l.user_id
-    WHERE DATE(l.created_at) BETWEEN ? AND ? ORDER BY l.id DESC LIMIT 60', $range);
+// Activity log: 10 per page on screen; the PDF lists the whole range (up to 500 entries).
+$logPerPage = 10;
+$logTotal = (int) q_val('SELECT COUNT(*) FROM activity_log l WHERE DATE(l.created_at) BETWEEN ? AND ?', $range);
+$logPages = max(1, (int) ceil($logTotal / $logPerPage));
+$logPage = min(max(1, (int) input('log_page', '1')), $logPages);
+$logLimit = input('format') === 'pdf' ? 'LIMIT 500' : "LIMIT $logPerPage OFFSET " . (($logPage - 1) * $logPerPage);
+$activity = q_all("SELECT l.*, u.name FROM activity_log l LEFT JOIN users u ON u.id = l.user_id
+    WHERE DATE(l.created_at) BETWEEN ? AND ? ORDER BY l.id DESC $logLimit", $range);
 $totalAppts = array_sum($apptStatus);
 $subtitle = 'Records and activity for ' . fmt_date($from) . ' – ' . fmt_date($to);
 
@@ -42,7 +48,7 @@ if (input('format') === 'pdf') {
     $pdf->table('Top procedures', [['Procedure', 6, 'L'], ['Count', 2, 'R'], ['Billed', 2, 'R']],
         array_map(fn ($p) => [$p['procedure_name'], (int) $p['n'], money($p['total'])], $procedures), 'No treatments in this range.');
     $pdf->table('Payments by method', [['Method', 6, 'L'], ['Payments', 2, 'R'], ['Total', 2, 'R']],
-        array_map(fn ($m) => [PAYMENT_METHODS[$m['method']], (int) $m['n'], money($m['total'])], $byMethod), 'No payments in this range.');
+        array_map(fn ($m) => [payment_method_label($m['method']), (int) $m['n'], money($m['total'])], $byMethod), 'No payments in this range.');
     $pdf->table('Outstanding balances (all time)', [['Patient', 4, 'L'], ['Phone', 3, 'L'], ['Charged', 2, 'R'], ['Paid', 2, 'R'], ['Balance', 2, 'R']],
         array_map(fn ($o) => [$o['full_name'], $o['phone'] ?: '—', money($o['charged']), money($o['paid']), [money($o['balance']), $due]], $outstanding), 'No outstanding balances.');
     $pdf->table('Inventory usage', [['Item', 5, 'L'], ['Received', 2, 'R'], ['Used', 2, 'R'], ['On hand', 2, 'R'], ['Minimum', 2, 'R']],
@@ -101,7 +107,7 @@ layout_start('Reports', 'reports', [
   <section class="card">
     <h2>Payments by method</h2>
     <table><thead><tr><th>Method</th><th class="num">Payments</th><th class="num">Total</th></tr></thead><tbody>
-      <?php foreach ($byMethod as $m): ?><tr><td><?= e(PAYMENT_METHODS[$m['method']]) ?></td><td class="num"><?= (int) $m['n'] ?></td><td class="num"><?= money($m['total']) ?></td></tr><?php endforeach; ?>
+      <?php foreach ($byMethod as $m): ?><tr><td><?= e(payment_method_label($m['method'])) ?></td><td class="num"><?= (int) $m['n'] ?></td><td class="num"><?= money($m['total']) ?></td></tr><?php endforeach; ?>
       <?php if (!$byMethod): ?><tr><td colspan="3" class="empty">No payments in this range.</td></tr><?php endif; ?>
     </tbody></table>
   </section>
@@ -138,23 +144,19 @@ layout_start('Reports', 'reports', [
           <td data-label="Details"><?= $a['entity'] === 'patient' && $a['entity_id'] ? '<a href="' . url('patients/view.php') . '?id=' . (int) $a['entity_id'] . '">' . e($a['details'] ?: 'Patient') . '</a>' : e($a['details'] ?? '') ?></td></tr>
       <?php endforeach;
   };
-  $olderActivity = array_slice($activity, 5);
   ?>
-  <section class="card">
+  <section class="card" id="activity-log">
     <h2>Activity log</h2>
     <div class="table-wrap"><table class="table-cards"><thead><tr><th>When</th><th>User</th><th>Action</th><th>Details</th></tr></thead>
       <tbody>
-        <?php $activityRows(array_slice($activity, 0, 5)); ?>
+        <?php $activityRows($activity); ?>
         <?php if (!$activity): ?><tr><td colspan="4" class="empty">No activity in this range.</td></tr><?php endif; ?>
       </tbody>
-      <?php if ($olderActivity): ?>
-        <tbody id="activity-older" class="activity-older" hidden><?php $activityRows($olderActivity); ?></tbody>
-      <?php endif; ?>
     </table></div>
-    <?php if ($olderActivity): ?>
-      <div class="activity-more">
-        <button type="button" class="activity-toggle" aria-expanded="false" aria-controls="activity-older"
-          data-more="Show <?= count($olderActivity) ?> more" data-less="Show less">Show <?= count($olderActivity) ?> more</button>
+    <?php if ($logPages > 1): ?>
+      <div class="pager-bar">
+        <span class="muted small"><?= $logTotal ?> entries · page <?= $logPage ?> of <?= $logPages ?></span>
+        <?= pager($logPage, $logPages, fn($n) => url('reports/') . '?' . http_build_query(['from' => $from, 'to' => $to] + ($n > 1 ? ['log_page' => $n] : [])) . '#activity-log', 'Activity log pages') ?>
       </div>
     <?php endif; ?>
   </section>

@@ -203,7 +203,7 @@ CREATE TABLE IF NOT EXISTS payments (
     id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     patient_id  INT UNSIGNED NOT NULL,
     amount      DECIMAL(10,2) NOT NULL,
-    method      ENUM('cash','gcash','maya','card','bank','other') NOT NULL DEFAULT 'cash',
+    method      ENUM('metrobank','bpi','cash','gcash','maya','card','bank','other') NOT NULL DEFAULT 'cash',
     reference   VARCHAR(80) NULL,
     notes       VARCHAR(255) NULL,
     paid_on     DATE NOT NULL,

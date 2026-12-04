@@ -290,7 +290,8 @@ layout_start('Appointments', 'appointments', [
               ?>
                 <div class="cal-col<?= $d === $today ? ' is-today' : '' ?>">
                   <?php foreach ($hours as $h):
-                      $bookable = $d > $today || ($d === $today && ($h + 1) * 60 > $nowMin); ?>
+                      $bookable = $h * 60 <= $toMin(config('clinic.last_start', config('clinic.closes')))
+                          && ($d > $today || ($d === $today && ($h + 1) * 60 > $nowMin)); ?>
                     <?php if ($bookable): ?>
                       <a class="cal-slot" href="<?= url('appointments/form.php') ?>?date=<?= $d ?>&amp;time=<?= sprintf('%02d:00', $h) ?>" aria-label="Book <?= e(date('D M j', strtotime($d))) ?> at <?= e(date('g A', mktime($h, 0))) ?>"><span>+ Book</span></a>
                     <?php else: ?>

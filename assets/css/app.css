@@ -227,13 +227,6 @@ a.card:hover { text-decoration: none; box-shadow: var(--shadow-hover); }
 .user-actions { white-space: nowrap; }
 .sign-in-time { display: block; font-size: 12px; color: var(--muted); }
 .no-appointment-notice { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 16px; }
-.activity-more { margin-top: 12px; }
-.activity-toggle { display: inline-flex; align-items: center; gap: 8px; padding: 6px 0; border: 0; background: none; font: inherit; font-weight: 600; color: var(--link); cursor: pointer; }
-.activity-toggle::before { content: ""; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; transition: transform .15s; }
-.activity-toggle[aria-expanded="true"]::before { transform: rotate(90deg); }
-.activity-toggle:hover { text-decoration: underline; }
-.activity-older[hidden] { display: none !important; }
-.activity-older tr:first-child td { border-top: 1px dashed var(--line); }
 
 .pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; background: var(--gray-bg); color: var(--muted); white-space: nowrap; }
 .pill-confirmed, .pill-active, .pill-sent { background: var(--mint); color: var(--mint-ink); }
@@ -466,6 +459,30 @@ select option:disabled { color: var(--muted); }
 .inbox-item.is-unread .inbox-time { color: var(--teal-d); font-weight: 600; }
 .inbox-item.is-approved .inbox-main, .inbox-item.is-dismissed .inbox-main { opacity: .7; }
 .inbox-item.is-open { background: var(--panel-soft); }
+
+/* Loading placeholder rows shown while the inbox fetches. */
+.inbox-skeleton { list-style: none; margin: 0; padding: 6px; }
+.inbox-skeleton li { display: flex; align-items: flex-start; gap: 10px; padding: 12px; }
+.sk { display: block; border-radius: 6px; background: linear-gradient(90deg, color-mix(in srgb, var(--muted) 18%, var(--panel)) 25%, color-mix(in srgb, var(--muted) 8%, var(--panel)) 50%, color-mix(in srgb, var(--muted) 18%, var(--panel)) 75%); background-size: 200% 100%; animation: sk-shimmer 1.3s ease-in-out infinite; }
+.sk-dot { flex: none; width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; }
+.sk-lines { flex: 1; display: grid; gap: 8px; }
+.sk-line { height: 12px; }
+.sk-title { width: 45%; height: 14px; }
+.sk-sub { width: 75%; }
+.sk-side { flex: none; width: 44px; height: 12px; }
+@keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+
+/* Numbered page links under long lists. */
+.pager-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-top: 16px; }
+.pager { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.pager-num, .pager-arrow, .pager-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 999px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.pager-arrow { font-size: 18px; line-height: 1; color: var(--muted); }
+.pager-gap { min-width: 22px; padding: 0; color: var(--muted); }
+.pager a { transition: background-color .15s, color .15s; }
+.pager a:hover { background: var(--panel-soft); color: var(--ink); text-decoration: none; }
+.pager a:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+.pager-num.is-current { background: var(--side); color: #fff; font-weight: 700; }
 .inbox-body { padding: 0 12px 14px 31px; }
 .inbox-details { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 12px; font-size: 13px; }
 .inbox-details dt { color: var(--muted); }
@@ -863,9 +880,7 @@ dialog[open]::backdrop { animation: fade-in .22s ease; }
   .card > h2 { break-after: avoid; }
   .table-wrap { overflow: visible; }
   thead { display: table-header-group; }
-  /* Printed reports include every activity entry, not just the first five. */
-  .activity-older[hidden] { display: table-row-group !important; }
-  .activity-more { display: none; }
+  .pager-bar { display: none; }
   tr { break-inside: avoid; }
   td { padding: 8px 10px; }
   a { color: inherit; }

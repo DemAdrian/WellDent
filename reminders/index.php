@@ -41,13 +41,18 @@ if (is_post()) {
             flash('success', 'Reminder scheduled.');
         }
     }
-    redirect(url('reminders/') . '?tab=' . $tab);
+    redirect(url('reminders/') . '?tab=' . $tab . ((int) ($_GET['page'] ?? 0) > 1 ? '&page=' . (int) $_GET['page'] : ''));
 }
 
 $where = $tab === 'all' ? '' : 'WHERE r.status = ?';
+$whereParams = $tab === 'all' ? [] : [$tab];
+$perPage = 10;
+$total = (int) q_val("SELECT COUNT(*) FROM reminders r JOIN patients p ON p.id = r.patient_id $where", $whereParams);
+$pages = max(1, (int) ceil($total / $perPage));
+$page = min(max(1, (int) input('page', '1')), $pages);
 $reminders = q_all("SELECT r.*, p.full_name, a.starts_at FROM reminders r JOIN patients p ON p.id = r.patient_id
     LEFT JOIN appointments a ON a.id = r.appointment_id $where
-    ORDER BY " . ($tab === 'scheduled' ? 'r.send_at ASC' : 'r.send_at DESC') . ' LIMIT 200', $tab === 'all' ? [] : [$tab]);
+    ORDER BY " . ($tab === 'scheduled' ? 'r.send_at ASC, r.id ASC' : 'r.send_at DESC, r.id DESC') . " LIMIT $perPage OFFSET " . (($page - 1) * $perPage), $whereParams);
 $counts = array_column(q_all('SELECT status, COUNT(*) AS n FROM reminders GROUP BY status'), 'n', 'status');
 $due = (int) q_val("SELECT COUNT(*) FROM reminders WHERE status = 'scheduled' AND send_at <= NOW()");
 
@@ -90,6 +95,12 @@ layout_start('Reminders', 'reminders', [
       <?php if (!$reminders): ?><tr><td colspan="5" class="empty">No <?= $tab === 'all' ? '' : $tab ?> reminders.</td></tr><?php endif; ?>
     </tbody>
   </table></div>
+  <?php if ($pages > 1): ?>
+    <div class="pager-bar">
+      <span class="muted small"><?= $total ?> reminders · page <?= $page ?> of <?= $pages ?></span>
+      <?= pager($page, $pages, fn($n) => url('reminders/') . '?tab=' . $tab . ($n > 1 ? '&page=' . $n : ''), 'Reminder pages') ?>
+    </div>
+  <?php endif; ?>
 </section>
 
 <dialog id="reminder-dialog">

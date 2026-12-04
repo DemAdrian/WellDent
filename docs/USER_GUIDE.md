@@ -118,7 +118,7 @@ A patient's record has three tabs: **Dental Chart**, **Treatments & Billing** an
 ### Record a payment
 
 1. Click **Log payment** on the Dashboard, or **+ Log payment** on the patient's billing tab.
-2. Choose the **Patient**, enter the **Amount (₱)** and **Date** (not in the future), and choose the **Method**: Cash, GCash, Maya, Card, Bank transfer or Other.
+2. Choose the **Patient**, enter the **Amount (₱)** and **Date** (not in the future), and choose the **Method**: Metrobank, BPI, Cash, GCash or Other.
 3. Add the **Reference / OR no.** and any **Notes**, then click **Record payment**.
 
 A payment larger than the balance leaves a credit, which shows on the Dashboard under **Balances & credits**.

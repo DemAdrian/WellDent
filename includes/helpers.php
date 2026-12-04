@@ -273,7 +273,15 @@ const PATIENT_STATUSES = [
 
 const CARE_TYPES = ['New patient', 'Preventive', 'Orthodontic', 'Restorative', 'Recall'];
 
-const PAYMENT_METHODS = ['cash' => 'Cash', 'gcash' => 'GCash', 'maya' => 'Maya', 'card' => 'Card', 'bank' => 'Bank transfer', 'other' => 'Other'];
+/** The payment methods offered when recording a payment, in order. */
+const PAYMENT_METHODS = ['metrobank' => 'Metrobank', 'bpi' => 'BPI', 'cash' => 'Cash', 'gcash' => 'GCash', 'other' => 'Other'];
+/** Methods no longer offered, still shown on payments recorded with them. */
+const OLD_PAYMENT_METHODS = ['maya' => 'Maya', 'card' => 'Card', 'bank' => 'Bank transfer'];
+
+function payment_method_label(?string $method): string
+{
+    return PAYMENT_METHODS[$method] ?? OLD_PAYMENT_METHODS[$method] ?? ucfirst((string) $method);
+}
 
 function pill(string $status, ?string $label = null): string
 {
@@ -341,4 +349,29 @@ function procedure_datalist(string $id = 'procedure-list'): string
         }
     }
     return $html . '</datalist>';
+}
+
+/**
+ * Numbered page links: « ‹ 1 … 4 5 6 7 8 9 … 120 › »
+ * $link(int $page) returns the URL for a page. Shows nothing when there is only one page.
+ */
+function pager(int $page, int $pages, callable $link, string $label = 'Pages'): string
+{
+    if ($pages <= 1) return '';
+    $page = max(1, min($page, $pages));
+    $span = 6; // page numbers shown around the current one
+    $first = max(1, min($page - 2, $pages - $span + 1));
+    $last = min($pages, $first + $span - 1);
+    $a = function (int $p, string $text, string $title, string $class = '') use ($link, $page) {
+        if ($p === $page && $class === '') return '<span class="pager-num is-current" aria-current="page">' . $text . '</span>';
+        return '<a class="pager-' . ($class ?: 'num') . '" href="' . e($link($p)) . '" title="' . e($title) . '" aria-label="' . e($title) . '">' . $text . '</a>';
+    };
+    $gap = '<span class="pager-gap" aria-hidden="true">…</span>';
+    $html = '<nav class="pager" aria-label="' . e($label) . '">';
+    $html .= $page > 1 ? $a(1, '«', 'First page', 'arrow') . $a($page - 1, '‹', 'Previous page', 'arrow') : '';
+    if ($first > 1) $html .= $a(1, '1', 'Page 1') . ($first > 2 ? $gap : '');
+    for ($p = $first; $p <= $last; $p++) $html .= $a($p, (string) $p, "Page $p");
+    if ($last < $pages) $html .= ($last < $pages - 1 ? $gap : '') . $a($pages, (string) $pages, "Page $pages");
+    $html .= $page < $pages ? $a($page + 1, '›', 'Next page', 'arrow') . $a($pages, '»', 'Last page', 'arrow') : '';
+    return $html . '</nav>';
 }

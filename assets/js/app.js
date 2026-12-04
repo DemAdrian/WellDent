@@ -753,6 +753,9 @@
     var content = box.querySelector('.inbox-content');
     var csrf = (document.querySelector('input[name="_csrf"]') || {}).value || '';
     var baseLabel = 'Website requests';
+    var skeleton = content.innerHTML; // the loading placeholder rows, shown while fetching
+    var loaded = false;
+    function showSkeleton() { content.innerHTML = skeleton; content.setAttribute('aria-busy', 'true'); }
 
     function setUnread(n) {
       n = +n || 0;
@@ -767,19 +770,25 @@
         .then(function (data) {
           setUnread(data.unread);
           if (!pop.hidden || refresh) {
+            loaded = true;
+            content.removeAttribute('aria-busy');
             content.innerHTML = data.html;
             content.querySelectorAll('[data-back]').forEach(function (i) { i.value = location.pathname + location.search; });
           }
           return data;
         })
         .catch(function () {
-          if (!pop.hidden) content.innerHTML = '<p class="inbox-note inbox-note-error">Could not load requests. Check that WellDent is running.</p>';
+          if (!pop.hidden) {
+            content.removeAttribute('aria-busy');
+            content.innerHTML = '<p class="inbox-note inbox-note-error">Could not load requests. Check that WellDent is running.</p>';
+          }
         });
     }
     function open() {
       if (openDropdown) openDropdown.close();
       pop.hidden = false;
       bell.setAttribute('aria-expanded', 'true');
+      if (!loaded) showSkeleton();
       load(false);
     }
     function close() {
@@ -789,7 +798,7 @@
 
     bell.addEventListener('click', function () { pop.hidden ? open() : close(); });
     box.querySelector('[data-inbox-refresh]').addEventListener('click', function () {
-      content.innerHTML = '<p class="inbox-empty">Checking the website…</p>';
+      showSkeleton();
       load(true);
     });
     document.addEventListener('mousedown', function (e) { if (!pop.hidden && !box.contains(e.target)) close(); });
@@ -822,19 +831,6 @@
     // Check the website now, then every minute while the dashboard is open.
     load(false);
     setInterval(function () { if (!document.hidden) load(false); }, 60000);
-  });
-
-  // "Show N more" button under a table: reveals the hidden rows above it.
-  document.querySelectorAll('.activity-more button[aria-controls]').forEach(function (btn) {
-    var rows = document.getElementById(btn.getAttribute('aria-controls'));
-    if (!rows) return;
-    btn.addEventListener('click', function () {
-      var show = rows.hidden;
-      rows.hidden = !show;
-      btn.setAttribute('aria-expanded', String(show));
-      btn.textContent = show ? btn.dataset.less : btn.dataset.more;
-      if (!show) btn.closest('.card').scrollIntoView({ block: 'nearest' });
-    });
   });
 
   // Fields pre-filled with "N/A": clicking in selects it, so typing replaces it.
