@@ -47,15 +47,20 @@ function redirect(string $url): never
     exit;
 }
 
-function flash(string $type, string $message): void
+/**
+ * Queues a message for the next page. With $key, a later message with the same key replaces
+ * the earlier one instead of stacking; the same message twice is only shown once.
+ */
+function flash(string $type, string $message, ?string $key = null): void
 {
-    $_SESSION['flash'][] = ['type' => $type, 'message' => $message];
+    $key ??= $type . '|' . $message;
+    $_SESSION['flash'][$key] = ['type' => $type, 'message' => $message];
 }
 
 function take_flashes(): array
 {
-    $messages = $_SESSION['flash'] ?? [];
-    unset($_SESSION['flash']);
+    $messages = array_values($_SESSION['flash'] ?? []);
+    unset($_SESSION['flash'], $_SESSION['reminder_run']);
     return $messages;
 }
 

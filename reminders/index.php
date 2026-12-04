@@ -10,9 +10,13 @@ if (is_post()) {
     if ($action === 'run') {
         [$sent, $failed, $skipped] = process_due_reminders();
         log_activity('reminders_run', null, null, "$sent sent, $failed failed, $skipped skipped (appointment passed)");
+        // Clicked again before the page reloaded: one message with the totals, not one per click.
+        $run = $_SESSION['reminder_run'] ?? [0, 0, 0];
+        [$sent, $failed, $skipped] = $_SESSION['reminder_run'] = [$run[0] + $sent, $run[1] + $failed, $run[2] + $skipped];
+        unset($_SESSION['flash']['reminder_run']);
         flash($failed ? 'error' : 'success', "$sent reminder(s) sent"
             . ($failed ? ", $failed failed. See the Failed tab." : '.')
-            . ($skipped ? " $skipped were cancelled because their appointment had already passed." : ''));
+            . ($skipped ? " $skipped were cancelled because their appointment had already passed." : ''), 'reminder_run');
     } elseif ($action === 'send_now' || $action === 'retry') {
         $rid = (int) input('id');
         q("UPDATE reminders SET status = 'scheduled', send_at = NOW() WHERE id = ? AND status IN ('scheduled','failed')", [$rid]);

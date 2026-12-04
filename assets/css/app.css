@@ -474,7 +474,14 @@ select option:disabled { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 
 /* Numbered page links under long lists. */
-.pager-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin-top: 16px; }
+.pager-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px 16px; margin-top: 16px; }
+.pager-bar > .muted { grid-column: 1; }
+.pager-bar > .pager { grid-column: 2; justify-content: center; }
+@media (max-width: 640px) {
+  .pager-bar { grid-template-columns: 1fr; justify-items: center; }
+  .pager-bar > .muted, .pager-bar > .pager { grid-column: 1; }
+  .pager-bar > .pager { order: -1; }
+}
 .pager { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
 .pager-num, .pager-arrow, .pager-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 999px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink); }
 .pager-arrow { font-size: 18px; line-height: 1; color: var(--muted); }
