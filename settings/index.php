@@ -16,7 +16,23 @@ if (is_post()) {
         log_activity('backup_downloaded');
         header('Content-Type: application/sql; charset=utf-8');
         header('Content-Disposition: attachment; filename="welldent-backup-' . date('Y-m-d-His') . '.sql"');
-        stream_backup();
+        $out = fopen('php://output', 'wb');
+        write_backup($out);
+        exit;
+    }
+    if ($action === 'backup_file') {
+        // One of the automatic quarterly backups saved on this computer.
+        $name = input('file');
+        $path = BACKUP_DIR . '/' . $name;
+        if (!isset(auto_backups()[$name]) || !is_file($path)) {
+            flash('error', 'That backup file is no longer there.');
+            redirect(url('settings/') . '#backup');
+        }
+        log_activity('backup_downloaded', null, null, $name);
+        header('Content-Type: application/sql; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $name . '"');
+        header('Content-Length: ' . filesize($path));
+        readfile($path);
         exit;
     }
 
@@ -131,26 +147,6 @@ if (is_post()) {
     redirect(url('settings/'));
 }
 
-/** Writes a plain SQL dump of every table to the output. */
-function stream_backup(): void
-{
-    $pdo = db();
-    echo "-- WellDent+ backup of `" . config('db.name') . "` taken " . date('Y-m-d H:i:s') . "\n";
-    echo "-- Restore: create/select the database in phpMyAdmin, then Import this file.\n\n";
-    echo "SET FOREIGN_KEY_CHECKS = 0;\nSET NAMES utf8mb4;\n\n";
-    foreach ($pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $table) {
-        $create = $pdo->query("SHOW CREATE TABLE `$table`")->fetch(PDO::FETCH_NUM)[1];
-        echo "DROP TABLE IF EXISTS `$table`;\n$create;\n\n";
-        $rows = $pdo->query("SELECT * FROM `$table`");
-        while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
-            $vals = array_map(fn($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), $row);
-            echo "INSERT INTO `$table` (`" . implode('`, `', array_keys($row)) . '`) VALUES (' . implode(', ', $vals) . ");\n";
-        }
-        echo "\n";
-    }
-    echo "SET FOREIGN_KEY_CHECKS = 1;\n";
-}
-
 /** IPv4 addresses phones on the same Wi-Fi can use to reach this laptop. */
 function lan_addresses(): array
 {
@@ -227,11 +223,27 @@ layout_start('Settings', 'settings', ['subtitle' => $admin ? 'Clinic users, proc
       <p class="muted small" style="margin-top:12px">If a phone can't connect, allow Apache through Windows Defender Firewall (Private networks).</p>
     </section>
 
-    <section class="card">
+    <section class="card" id="backup">
       <h2>Backup</h2>
-      <p class="muted small" style="margin:10px 0 16px">Download a full copy of the database. Keep it on a USB drive or cloud folder, at least weekly.</p>
+      <?php if (backup_reminder_due()): ?>
+        <div class="banner" style="margin:10px 0 0"><p><b>Quarterly backup due.</b> Download a copy and save it to a USB drive or cloud folder, so the records survive if this computer fails.</p></div>
+      <?php endif; ?>
+      <p class="muted small" style="margin:10px 0 16px">Download a full copy of the database. Keep it on a USB drive or cloud folder, at least once a quarter.</p>
       <p class="small" style="margin:-6px 0 16px"><b>The file holds every patient record and the users' password hashes, unencrypted.</b> Keep it in a password-protected or encrypted location, and don't send it by email or chat.</p>
       <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="backup"><button class="btn btn-primary" type="submit">Download backup (.sql)</button></form>
+      <h3 style="margin:22px 0 6px;font-size:15px">Automatic quarterly backups</h3>
+      <p class="muted small" style="margin:0 0 10px">Saved on this computer the first time the dashboard opens each quarter; the last <?= BACKUP_KEEP ?> are kept.</p>
+      <?php $autoBackups = auto_backups(); ?>
+      <?php if (!$autoBackups): ?>
+        <p class="small">None yet. The first one is saved the next time the dashboard opens.</p>
+      <?php else: ?>
+        <ul class="kv">
+          <?php foreach ($autoBackups as $name => [$size, $mtime]): ?>
+            <li><span><?= e(str_replace(['welldent-', '.sql', '-Q'], ['', '', ' Q'], $name)) ?> <small class="muted">· saved <?= e(date('M j, Y', $mtime)) ?> · <?= e(number_format($size / 1024, 0)) ?> KB</small></span>
+              <form method="post" style="display:inline"><?= csrf_field() ?><input type="hidden" name="action" value="backup_file"><input type="hidden" name="file" value="<?= e($name) ?>"><button class="link-btn" type="submit">Download</button></form></li>
+          <?php endforeach; ?>
+        </ul>
+      <?php endif; ?>
     </section>
   </div>
   <?php endif; ?>

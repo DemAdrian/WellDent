@@ -1,6 +1,8 @@
 <?php
 require __DIR__ . '/includes/bootstrap.php';
 $user = require_login();
+$backupDue = auto_backup_due();
+if ($backupDue) ob_start(); // held, so the page can go out before the quarterly backup runs
 
 $today = q_all("SELECT a.*, p.full_name FROM appointments a JOIN patients p ON p.id = a.patient_id
     WHERE DATE(a.starts_at) = CURDATE() AND a.status NOT IN ('cancelled','no_show')
@@ -74,6 +76,11 @@ if ($pending) {
 $failed = (int) q_val("SELECT COUNT(*) FROM reminders WHERE status = 'failed'");
 if ($failed) {
     $attention[] = ['red', "$failed reminder" . ($failed > 1 ? 's' : '') . ' failed to send', url('reminders/') . '?tab=failed'];
+}
+// Quarterly backup: a copy saved off this computer (downloaded from Settings) each quarter.
+if (backup_reminder_due()) {
+    $attention[] = ['red', 'Quarterly backup due: download a copy of the database to a USB drive or cloud folder'
+        . (can('settings') ? '' : ' (ask an Administrator)'), can('settings') ? url('settings/') . '#backup' : null];
 }
 $incomplete = (int) q_val("SELECT COUNT(DISTINCT p.id) FROM patients p JOIN appointments a ON a.patient_id = p.id
     WHERE p.status IN ('incomplete','draft') AND a.starts_at BETWEEN NOW() AND NOW() + INTERVAL 7 DAY AND a.status NOT IN ('cancelled','no_show')");
@@ -240,3 +247,9 @@ layout_start("$greeting, $name", 'dashboard', [
   </div>
 </div>
 <?php layout_end();
+
+// Once a quarter, save an automatic backup on this computer, after the page has gone out.
+if ($backupDue) {
+    finish_response();
+    run_auto_backup();
+}

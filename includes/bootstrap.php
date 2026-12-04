@@ -35,7 +35,24 @@ require __DIR__ . '/appointments.php';
 require __DIR__ . '/reminders.php';
 require __DIR__ . '/patient_record.php';
 require __DIR__ . '/web_requests.php';
+require __DIR__ . '/backup.php';
 require __DIR__ . '/layout.php';
+
+// After anything is saved, send the schedule's booked times to the website straight away, so it
+// can't take a booking that overlaps. push_busy_times() does nothing unless the times changed.
+// If the website can't be reached, wait 5 minutes before trying again here (the minute sync
+// on the dashboard keeps retrying).
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+    register_shutdown_function(function () {
+        $failed = APP_ROOT . '/storage/web_busy_failed.txt';
+        if (time() - (int) @file_get_contents($failed) < 300) return;
+        try {
+            if (push_busy_times(false, 4) !== null) @file_put_contents($failed, (string) time());
+        } catch (Throwable $e) {
+            error_log('Booked times push failed: ' . $e->getMessage());
+        }
+    });
+}
 
 if (PHP_SAPI !== 'cli') {
     if (config('security.force_https') && !is_https()) {

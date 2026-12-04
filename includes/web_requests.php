@@ -58,14 +58,14 @@ function web_request_ref(array $r): string
  * One call to the website's Supabase REST API with the secret key.
  * $path is after /rest/v1/, e.g. 'rpc/issue_intake_link'. Returns [HTTP status (0 = unreachable), decoded body].
  */
-function supabase_request(string $method, string $path, ?array $body = null): array
+function supabase_request(string $method, string $path, ?array $body = null, string $prefer = 'return=minimal', int $timeout = 8): array
 {
     $key = (string) config('web_requests.secret_key');
-    $headers = ['apikey: ' . $key, 'Accept: application/json', 'Content-Type: application/json', 'Prefer: return=minimal'];
+    $headers = ['apikey: ' . $key, 'Accept: application/json', 'Content-Type: application/json', 'Prefer: ' . $prefer];
     if (str_starts_with($key, 'eyJ')) { // older JWT-style service_role key
         $headers[] = 'Authorization: Bearer ' . $key;
     }
-    $http = ['method' => $method, 'header' => implode("\r\n", $headers), 'timeout' => 8, 'ignore_errors' => true];
+    $http = ['method' => $method, 'header' => implode("\r\n", $headers), 'timeout' => $timeout, 'ignore_errors' => true];
     if ($body !== null) {
         $http['content'] = json_encode($body, JSON_UNESCAPED_SLASHES);
     }
@@ -204,8 +204,58 @@ function sync_web_requests(bool $force = false): ?string
     // New requests wait for staff to approve them. Approved ones are booked here, automatically,
     // once the patient's information arrives.
     $importError = import_web_patient_info();
-    return $problem ?? $importError;
+    $busyError = push_busy_times();
+    return $problem ?? $importError ?? $busyError;
 }
+
+/**
+ * Sends the times of every upcoming appointment (next 70 days) to the website's
+ * online_busy_times, so the booking form hides them and submit_booking() refuses them.
+ * Only times go out: no names or services. Does nothing when the schedule hasn't changed
+ * since the last successful push (unless $force). Returns an error message or null.
+ */
+function push_busy_times(bool $force = false, int $timeout = 8): ?string
+{
+    if (!web_requests_connected()) return null;
+    $tz = new DateTimeZone(config('timezone', 'Asia/Manila'));
+    $rows = q_all("SELECT id, starts_at, duration_min FROM appointments
+        WHERE status NOT IN ('cancelled','no_show','completed')
+          AND starts_at + INTERVAL duration_min MINUTE > NOW() AND starts_at < NOW() + INTERVAL 70 DAY
+        ORDER BY id");
+    $busy = array_map(function ($a) use ($tz) {
+        $start = new DateTimeImmutable($a['starts_at'], $tz);
+        return [
+            'local_appointment_id' => (int) $a['id'],
+            'starts_at' => $start->format(DATE_ATOM),
+            'ends_at' => $start->modify('+' . max(5, (int) $a['duration_min']) . ' minutes')->format(DATE_ATOM),
+        ];
+    }, $rows);
+
+    // Skip when nothing changed (sent again at least every 6 hours anyway).
+    $stamp = APP_ROOT . '/storage/web_busy_sync.txt';
+    $hash = sha1(json_encode($busy));
+    [$lastHash, $lastAt] = array_pad(explode(' ', (string) @file_get_contents($stamp)), 2, '0');
+    if (!$force && $lastHash === $hash && time() - (int) $lastAt < 6 * 3600) return null;
+
+    $fail = function (int $status, $body): string {
+        if ($status === 404) return 'The website isn’t ready for booked times yet: run supabase/migrations/004_busy_times.sql in Supabase.';
+        return $status === 0 ? 'Could not reach the website to update booked times.'
+            : 'The website refused the booked times (' . $status . ')' . (is_array($body) && !empty($body['message']) ? ': ' . mb_substr((string) $body['message'], 0, 200) : '.');
+    };
+    if ($busy) {
+        [$status, $body] = supabase_request('POST', 'online_busy_times?on_conflict=local_appointment_id', $busy,
+            'resolution=merge-duplicates,return=minimal', $timeout);
+        if ($status < 200 || $status >= 300) return $fail($status, $body);
+    }
+    // Remove times that are no longer booked (cancelled, moved, finished or past).
+    $filter = $busy ? 'local_appointment_id=not.in.(' . implode(',', array_column($busy, 'local_appointment_id')) . ')' : 'local_appointment_id=not.is.null';
+    [$status, $body] = supabase_request('DELETE', 'online_busy_times?' . $filter, null, 'return=minimal', $timeout);
+    if ($status < 200 || $status >= 300) return $fail($status, $body);
+
+    @file_put_contents($stamp, $hash . ' ' . time());
+    return null;
+}
+
 
 /**
  * Copies patient information the patient sent from the website (online_patient_info) into
@@ -272,7 +322,7 @@ function book_web_request(array $w, int $patientId): array
                 }
                 $chair = null;
                 for ($c = 1; $c <= max(1, (int) config('clinic.chairs')); $c++) {
-                    if (!appointment_clash($c, $start, $duration)) { $chair = $c; break; }
+                    if (!appointment_clash($c, $start, $duration, 0, (int) $w['id'])) { $chair = $c; break; }
                 }
                 if (!$chair) {
                     $error = 'That time has been booked by someone else since it was approved.';

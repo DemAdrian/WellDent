@@ -54,14 +54,26 @@ function ensure_appointment_progress_table(): void
     }
 }
 
-/** The first active appointment on this chair that overlaps the given time, or null. */
-function appointment_clash(int $chair, string $start, int $duration, int $exceptId = 0): ?array
+/**
+ * The first active appointment on this chair that overlaps the given time, or null.
+ * Website requests that were approved but aren't booked yet (waiting for the patient's
+ * information) hold their time on chair 1; $exceptRequestId skips that request's own hold.
+ */
+function appointment_clash(int $chair, string $start, int $duration, int $exceptId = 0, int $exceptRequestId = 0): ?array
 {
-    return q_row("SELECT a.starts_at, p.full_name FROM appointments a JOIN patients p ON p.id = a.patient_id
+    $clash = q_row("SELECT a.starts_at, p.full_name FROM appointments a JOIN patients p ON p.id = a.patient_id
         WHERE a.chair = ? AND a.id <> ? AND a.status NOT IN ('cancelled','no_show')
         AND a.starts_at < ? + INTERVAL ? MINUTE AND a.starts_at + INTERVAL a.duration_min MINUTE > ?
         ORDER BY a.starts_at LIMIT 1",
         [$chair, $exceptId, $start, $duration, $start]);
+    if ($clash || $chair !== 1) return $clash;
+    ensure_web_requests_table();
+    $held = q_row("SELECT preferred_start AS starts_at, CONCAT(full_name, ' (approved website request, waiting for their information)') AS full_name
+        FROM web_requests WHERE status = 'approved' AND appointment_id IS NULL AND auto_note IS NULL AND id <> ?
+        AND preferred_start < ? + INTERVAL ? MINUTE AND preferred_start + INTERVAL ? MINUTE > ?
+        ORDER BY preferred_start LIMIT 1",
+        [$exceptRequestId, $start, $duration, WEB_REQUEST_DURATION, $start]);
+    return $held ?: null;
 }
 
 /**

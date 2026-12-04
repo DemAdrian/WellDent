@@ -168,6 +168,7 @@ Reports shows clinic numbers for any date range. It opens on this month.
 - **Procedures and fees (price list, Dentists and Administrators):** click **+ Add procedure**, enter the **Procedure** name and its **Standard fee**, then click **Save procedure**. When anyone adds a treatment or charts a tooth and picks that procedure, the fee fills in by itself. They can still change the amount for a discount or special case. Click **Edit** to change a fee; this only affects new charges, never past ones. **Remove** takes a procedure off the list without touching past charges.
 - **Phone access:** shows the address staff open on their phones while on the clinic Wi-Fi.
 - **Backup:** click **Download backup (.sql)**. Do this at least weekly and keep a copy off the laptop, on a USB drive or in cloud storage.
+- **Automatic quarterly backups:** the first time the dashboard opens each quarter, a full backup is saved on the laptop (`storage/backups`, last 8 kept) and listed under Backup in Settings. Until that quarter's backup is made (saved automatically or downloaded), the dashboard's **Attention needed** shows *Quarterly backup due*; it disappears once the backup is made and comes back next quarter. Copy the latest backup to a USB drive or cloud folder each quarter.
 
 ## Troubleshooting
 
